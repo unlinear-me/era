@@ -15,7 +15,7 @@ function connect(): {
   provider: GoogleDriveProvider
 } {
   const google = new FakeGoogle().install()
-  const auth = new GoogleOAuth2Client('client', 'secret', 'era://oauth2callback')
+  const auth = new GoogleOAuth2Client('client', 'secret')
   auth.setCredentials({ refresh_token: 'refresh-1' })
   const drive = new GoogleDriveClient(auth)
   const provider = new GoogleDriveProvider({

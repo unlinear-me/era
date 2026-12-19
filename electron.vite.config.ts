@@ -45,9 +45,6 @@ export default defineConfig(({ mode }) => {
         ),
         'process.env.GOOGLE_OAUTH_CLIENT_SECRET': JSON.stringify(
           env.GOOGLE_OAUTH_CLIENT_SECRET || process.env.GOOGLE_OAUTH_CLIENT_SECRET || ''
-        ),
-        'process.env.GOOGLE_OAUTH_REDIRECT_URI': JSON.stringify(
-          env.GOOGLE_OAUTH_REDIRECT_URI || process.env.GOOGLE_OAUTH_REDIRECT_URI || ''
         )
       }
     },

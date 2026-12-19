@@ -178,11 +178,7 @@ export class DriveSyncManager {
       return
     }
 
-    this.authClient = new auth.OAuth2(
-      GOOGLE_OAUTH.clientId,
-      GOOGLE_OAUTH.clientSecret,
-      GOOGLE_OAUTH.redirectUri
-    )
+    this.authClient = new auth.OAuth2(GOOGLE_OAUTH.clientId, GOOGLE_OAUTH.clientSecret)
     this.authClient.setCredentials({ refresh_token: refreshToken })
     this.drive = drive({ version: 'v3', auth: this.authClient })
   }
@@ -258,11 +254,7 @@ export class DriveSyncManager {
             })
           } else {
             try {
-              const tempClient = new auth.OAuth2(
-                GOOGLE_OAUTH.clientId,
-                GOOGLE_OAUTH.clientSecret,
-                GOOGLE_OAUTH.redirectUri
-              )
+              const tempClient = new auth.OAuth2(GOOGLE_OAUTH.clientId, GOOGLE_OAUTH.clientSecret)
               await tempClient.revokeToken(decrypted).catch((err) => {
                 logger.debug('drive', 'Temporary client revokeToken failed:', err)
               })

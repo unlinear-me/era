@@ -1,23 +1,14 @@
-import path from 'path'
-import { randomBytes, createHash } from 'crypto'
-import { EventEmitter } from 'events'
-import { app, shell } from 'electron'
+import http from 'http'
+import type { AddressInfo } from 'net'
+import { randomBytes, createHash, timingSafeEqual } from 'crypto'
+import { shell } from 'electron'
 import { auth, DRIVE_SCOPES, SCOPE_APPDATA } from './driveClient'
 import { GOOGLE_OAUTH, isGoogleOAuthConfigured } from '@shared/config'
 import { logger } from '../platform/logger'
-import { showNativeNotification } from '../platform/notifications'
 
 interface OAuthTokenSuccess {
   success: true
   refreshToken: string
-}
-
-const MISSING_SCOPE_ERROR =
-  'era needs permission to store its own app data in Google Drive. Please connect again and leave that box checked.'
-
-/** Google lets users uncheck scopes; sync cannot work without the app data scope. */
-function lacksSyncScope(scope?: string): boolean {
-  return scope !== undefined && !scope.split(' ').includes(SCOPE_APPDATA)
 }
 
 interface OAuthTokenFailure {
@@ -27,79 +18,76 @@ interface OAuthTokenFailure {
 
 type OAuthTokenResult = OAuthTokenSuccess | OAuthTokenFailure
 
-const oauthCustomSchemeEvents = new EventEmitter()
+const MISSING_SCOPE_ERROR =
+  'era needs permission to store its own app data in Google Drive. Please connect again and leave that box checked.'
+
+/** Google lets users uncheck scopes; sync cannot work without the app data scope. */
+function lacksSyncScope(scope?: string): boolean {
+  return scope !== undefined && !scope.split(' ').includes(SCOPE_APPDATA)
+}
+
+const LOOPBACK_HOST = '127.0.0.1'
+const CALLBACK_PATH = '/oauth2callback'
 
 /** Long enough for two-factor sign-in or a password manager. */
 const SIGN_IN_TIMEOUT_MS = 15 * 60 * 1000
 const SIGN_IN_TIMEOUT_ERROR = 'Google sign-in took too long. Please connect again.'
-/** How long an answer to a timed-out sign-in is still recognized, to say why it did nothing. */
-const LATE_ANSWER_MS = 30 * 60 * 1000
 
-/** Tells the user when the browser answers a sign-in that has already timed out. */
-function listenForLateAnswer(csrfState: string): void {
-  const onLateCallback = (rawUrl: string): void => {
-    try {
-      if (new URL(rawUrl).searchParams.get('state') !== csrfState) return
-    } catch {
-      return
-    }
-    stop()
-    showNativeNotification({
-      kind: 'drive',
-      title: 'Google Drive not connected',
-      body: 'That sign-in took too long and was stopped. Open Settings and connect Google Drive again.'
-    })
-  }
-  const timer = setTimeout(() => stop(), LATE_ANSWER_MS)
-  const stop = (): void => {
-    clearTimeout(timer)
-    oauthCustomSchemeEvents.removeListener('callback', onLateCallback)
-  }
-  oauthCustomSchemeEvents.on('callback', onLateCallback)
+function escapeHtml(text: string): string {
+  return text
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;')
+}
+
+function statesMatch(expected: string, actual: string | null): boolean {
+  if (!actual) return false
+  const a = Buffer.from(expected, 'utf8')
+  const b = Buffer.from(actual, 'utf8')
+  return a.length === b.length && timingSafeEqual(a, b)
+}
+
+function renderResultPage(title: string, message: string): string {
+  return [
+    '<!doctype html>',
+    '<html lang="en">',
+    '<head>',
+    '<meta charset="utf-8">',
+    '<meta name="viewport" content="width=device-width, initial-scale=1">',
+    `<title>${escapeHtml(title)}</title>`,
+    '<style>',
+    'body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;display:flex;align-items:center;justify-content:center;min-height:100vh;margin:0;background:#111;color:#f5f5f5}',
+    'main{max-width:420px;padding:32px;text-align:center}',
+    'h1{font-size:20px;font-weight:600;margin:0 0 10px}',
+    'p{font-size:14px;line-height:1.5;color:#a3a3a3;margin:0}',
+    '</style>',
+    '</head>',
+    '<body><main>',
+    `<h1>${escapeHtml(title)}</h1>`,
+    `<p>${escapeHtml(message)}</p>`,
+    '</main></body>',
+    '</html>'
+  ].join('')
+}
+
+function sendHtml(res: http.ServerResponse, status: number, title: string, message: string): void {
+  const body = renderResultPage(title, message)
+  res.writeHead(status, {
+    'Content-Type': 'text/html; charset=utf-8',
+    'Content-Length': Buffer.byteLength(body, 'utf8'),
+    'Cache-Control': 'no-store',
+    'X-Content-Type-Options': 'nosniff',
+    'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'",
+    'Referrer-Policy': 'no-referrer',
+    Connection: 'close'
+  })
+  res.end(body)
 }
 
 export class DriveOAuthServer {
   private pendingCleanup: (() => void) | null = null
-
-  public static registerProtocolClient(): void {
-    if (!app || typeof app.setAsDefaultProtocolClient !== 'function') return
-    const schemes = ['era']
-    for (const scheme of schemes) {
-      try {
-        if (process.defaultApp || !app.isPackaged) {
-          if (process.argv.length >= 2) {
-            app.setAsDefaultProtocolClient(scheme, process.execPath, [
-              path.resolve(process.argv[1])
-            ])
-          } else {
-            app.setAsDefaultProtocolClient(scheme)
-          }
-        } else {
-          app.setAsDefaultProtocolClient(scheme)
-        }
-      } catch (err) {
-        logger.warn('drive', `Failed to register protocol client for "${scheme}":`, err)
-      }
-    }
-  }
-
-  public static handleCustomProtocolUrl(rawUrl: string): boolean {
-    if (!rawUrl || typeof rawUrl !== 'string') return false
-    try {
-      const cleaned = rawUrl.trim().replace(/^["']|["']$/g, '')
-      const parsed = new URL(cleaned)
-      if (
-        parsed.protocol === 'era:' &&
-        (parsed.pathname.includes('oauth2callback') || parsed.host.includes('oauth2callback'))
-      ) {
-        oauthCustomSchemeEvents.emit('callback', cleaned)
-        return true
-      }
-    } catch (err) {
-      logger.warn('drive', 'Failed to parse custom protocol URL:', err)
-    }
-    return false
-  }
 
   public close(): void {
     if (this.pendingCleanup) {
@@ -120,30 +108,41 @@ export class DriveOAuthServer {
     // Clean up any previously pending OAuth request if user re-triggers connect
     this.close()
 
-    DriveOAuthServer.registerProtocolClient()
-
     return new Promise((resolve) => {
       let isCleanedUp = false
+      let exchanging = false
       let timeoutTimer: NodeJS.Timeout | null = null
+      let server: http.Server | null = null
+      let redirectUri = ''
       const csrfState = randomBytes(32).toString('hex')
       const codeVerifier = randomBytes(32).toString('base64url')
       const codeChallenge = createHash('sha256').update(codeVerifier).digest('base64url')
-      const redirectUri = GOOGLE_OAUTH.redirectUri
+      const oauth2Client = new auth.OAuth2(GOOGLE_OAUTH.clientId, GOOGLE_OAUTH.clientSecret)
 
-      const oauth2Client = new auth.OAuth2(
-        GOOGLE_OAUTH.clientId,
-        GOOGLE_OAUTH.clientSecret,
-        redirectUri
-      )
+      const finish = (result: OAuthTokenResult, forceClose = false): void => {
+        if (isCleanedUp) return
+        cleanup(forceClose)
+        resolve(result)
+      }
 
-      const cleanup = (): void => {
+      const cleanup = (forceClose: boolean): void => {
         if (isCleanedUp) return
         isCleanedUp = true
         if (timeoutTimer) {
           clearTimeout(timeoutTimer)
           timeoutTimer = null
         }
-        oauthCustomSchemeEvents.removeListener('callback', onCallback)
+        if (server) {
+          const activeServer = server
+          server = null
+          activeServer.removeAllListeners('request')
+          activeServer.close()
+          if (forceClose) {
+            activeServer.closeAllConnections?.()
+          } else {
+            activeServer.closeIdleConnections?.()
+          }
+        }
         if (this.pendingCleanup === cancel) {
           this.pendingCleanup = null
         }
@@ -151,82 +150,184 @@ export class DriveOAuthServer {
 
       // Whoever waits for this sign-in must hear that it was given up
       const cancel = (): void => {
-        if (isCleanedUp) return
-        cleanup()
-        resolve({ success: false, error: 'Sign-in was cancelled' })
+        finish({ success: false, error: 'Sign-in was cancelled' }, true)
       }
 
       this.pendingCleanup = cancel
 
-      const onCallback = async (rawUrl: string): Promise<void> => {
+      const handleRequest = async (
+        req: http.IncomingMessage,
+        res: http.ServerResponse
+      ): Promise<void> => {
         try {
-          const url = new URL(rawUrl)
+          if (req.method !== 'GET' || !req.url) {
+            res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8', Connection: 'close' })
+            res.end('Not found')
+            return
+          }
+
+          const url = new URL(req.url, redirectUri)
+          if (url.pathname !== CALLBACK_PATH) {
+            res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8', Connection: 'close' })
+            res.end('Not found')
+            return
+          }
+
           const code = url.searchParams.get('code')
           const returnedState = url.searchParams.get('state')
           const errorParam = url.searchParams.get('error')
           const errorDesc = url.searchParams.get('error_description')
 
-          // Any page can open an era:// link, so one that is not this request's answer is ignored
-          if (returnedState !== csrfState) {
+          // Ignore stray or forged loopback hits that do not carry this request's CSRF state
+          if (!statesMatch(csrfState, returnedState)) {
             logger.warn('drive', 'Ignored a sign-in answer that does not belong to this request')
+            sendHtml(
+              res,
+              400,
+              'Sign-in ignored',
+              'That response does not match the active sign-in request. You can close this tab.'
+            )
+            return
+          }
+
+          if (isCleanedUp) {
+            sendHtml(
+              res,
+              400,
+              'Sign-in stopped',
+              'That sign-in request is no longer active. You can close this tab and try again in era.'
+            )
             return
           }
 
           if (errorParam) {
-            cleanup()
-            resolve({ success: false, error: errorDesc || errorParam })
+            const errorMessage = errorDesc || errorParam
+            sendHtml(
+              res,
+              400,
+              'Google Drive not connected',
+              'Sign-in was cancelled or declined. You can close this tab and return to era.'
+            )
+            finish({ success: false, error: errorMessage })
             return
           }
 
-          if (code) {
-            const { tokens } = await oauth2Client.getToken({
-              code,
-              codeVerifier,
-              redirect_uri: redirectUri
-            })
-            if (lacksSyncScope(tokens.scope)) {
-              cleanup()
-              resolve({ success: false, error: MISSING_SCOPE_ERROR })
-            } else if (tokens.refresh_token) {
-              cleanup()
-              resolve({ success: true, refreshToken: tokens.refresh_token })
-            } else {
-              cleanup()
-              resolve({ success: false, error: 'No refresh token received' })
-            }
+          if (!code) {
+            sendHtml(
+              res,
+              400,
+              'Google Drive not connected',
+              'Google did not return a sign-in code. You can close this tab and try again in era.'
+            )
+            finish({ success: false, error: 'No code received' })
+            return
+          }
+
+          if (exchanging) {
+            sendHtml(
+              res,
+              409,
+              'Sign-in in progress',
+              'era is already completing this sign-in. You can close this tab.'
+            )
+            return
+          }
+          exchanging = true
+
+          const { tokens } = await oauth2Client.getToken({
+            code,
+            codeVerifier,
+            redirect_uri: redirectUri
+          })
+          if (isCleanedUp) {
+            sendHtml(
+              res,
+              400,
+              'Sign-in stopped',
+              'That sign-in request is no longer active. You can close this tab and try again in era.'
+            )
+            return
+          }
+
+          if (lacksSyncScope(tokens.scope)) {
+            sendHtml(
+              res,
+              400,
+              'Permission required',
+              'era needs permission to store its app data in Google Drive. Close this tab, connect again, and leave that box checked.'
+            )
+            finish({ success: false, error: MISSING_SCOPE_ERROR })
+          } else if (tokens.refresh_token) {
+            sendHtml(
+              res,
+              200,
+              'Google Drive connected',
+              'You can close this browser tab and return to era.'
+            )
+            finish({ success: true, refreshToken: tokens.refresh_token })
           } else {
-            cleanup()
-            resolve({ success: false, error: 'No code received' })
+            sendHtml(
+              res,
+              400,
+              'Google Drive not connected',
+              'Google did not return a lasting sign-in. Close this tab and connect again in era.'
+            )
+            finish({ success: false, error: 'No refresh token received' })
           }
         } catch (err: unknown) {
-          cleanup()
           const message = err instanceof Error ? err.message : String(err)
-          resolve({ success: false, error: message })
+          if (!res.headersSent) {
+            sendHtml(
+              res,
+              500,
+              'Google Drive not connected',
+              'Something went wrong while completing sign-in. Close this tab and try again in era.'
+            )
+          }
+          finish({ success: false, error: message })
         }
       }
 
-      oauthCustomSchemeEvents.on('callback', onCallback)
+      const localServer = http.createServer((req, res) => {
+        void handleRequest(req, res)
+      })
+      server = localServer
 
-      const authUrl = oauth2Client.generateAuthUrl({
-        access_type: 'offline',
-        scope: DRIVE_SCOPES,
-        prompt: 'consent',
-        state: csrfState,
-        redirect_uri: redirectUri,
-        code_challenge: codeChallenge,
-        code_challenge_method: 'S256'
+      localServer.once('error', (err) => {
+        finish(
+          { success: false, error: 'Failed to start local sign-in server: ' + err.message },
+          true
+        )
       })
 
-      shell.openExternal(authUrl).catch((err: Error) => {
-        cleanup()
-        resolve({ success: false, error: 'Failed to open browser: ' + err.message })
-      })
+      localServer.listen(0, LOOPBACK_HOST, () => {
+        if (isCleanedUp) return
+        const address = localServer.address() as AddressInfo | null
+        if (!address || typeof address === 'string') {
+          finish({ success: false, error: 'Failed to determine local sign-in server port' }, true)
+          return
+        }
 
-      timeoutTimer = setTimeout(() => {
-        cleanup()
-        listenForLateAnswer(csrfState)
-        resolve({ success: false, error: SIGN_IN_TIMEOUT_ERROR })
-      }, SIGN_IN_TIMEOUT_MS)
+        redirectUri = `http://${LOOPBACK_HOST}:${address.port}${CALLBACK_PATH}`
+
+        const authUrl = oauth2Client.generateAuthUrl({
+          access_type: 'offline',
+          scope: DRIVE_SCOPES,
+          prompt: 'consent',
+          state: csrfState,
+          redirect_uri: redirectUri,
+          code_challenge: codeChallenge,
+          code_challenge_method: 'S256'
+        })
+
+        shell.openExternal(authUrl).catch((err: Error) => {
+          finish({ success: false, error: 'Failed to open browser: ' + err.message }, true)
+        })
+
+        timeoutTimer = setTimeout(() => {
+          finish({ success: false, error: SIGN_IN_TIMEOUT_ERROR }, true)
+        }, SIGN_IN_TIMEOUT_MS)
+      })
     })
   }
 }

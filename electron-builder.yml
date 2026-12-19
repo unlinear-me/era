@@ -1,9 +1,5 @@
 appId: me.unlinear.era
 productName: era
-protocols:
-  - name: era Deep Link
-    schemes:
-      - era
 publish:
   provider: github
   owner: unlinear-me
