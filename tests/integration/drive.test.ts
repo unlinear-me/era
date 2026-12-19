@@ -3,7 +3,6 @@ import { join } from 'path'
 import { shell } from 'electron'
 import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import { DriveSyncManager, encryptToken } from '../../src/main/sync/driveSync'
-import { DriveOAuthServer } from '../../src/main/sync/driveOAuthServer'
 import { SystemIpcController } from '../../src/main/ipc/SystemIpcController'
 import type { DataManager } from '../../src/main/db/dataManager'
 import type { ReminderScheduler } from '../../src/main/scheduler/scheduler'
@@ -56,24 +55,34 @@ describe('signing in', () => {
   /** Signs in, with `answer` deciding what the browser sends back. */
   async function signIn(
     answer: (state: string) => Record<string, string>
-  ): Promise<{ computer: Computer; result: unknown; authUrl: URL }> {
+  ): Promise<{ computer: Computer; result: unknown; authUrl: URL; response: Response }> {
     const computer = makeComputer({ connected: false })
     let authUrl!: URL
+    let callbackResponse!: Promise<Response>
     vi.spyOn(shell, 'openExternal').mockImplementation(async (url) => {
       authUrl = new URL(url)
       const callback = new URL(authUrl.searchParams.get('redirect_uri')!)
       callback.search = String(new URLSearchParams(answer(authUrl.searchParams.get('state')!)))
-      DriveOAuthServer.handleCustomProtocolUrl(callback.toString())
+      callbackResponse = fetch(callback)
     })
     const result = await computer.drive.connect()
-    return { computer, result, authUrl }
+    const response = await callbackResponse
+    return { computer, result, authUrl, response }
   }
 
   it('stores the sign-in encrypted and starts to sync', async () => {
-    const { computer, result, authUrl } = await signIn((state) => ({ code: 'c', state }))
+    const { computer, result, authUrl, response } = await signIn((state) => ({ code: 'c', state }))
     expect(result).toEqual({ success: true })
     expect(authUrl.searchParams.get('code_challenge_method')).toBe('S256')
-    expect(authUrl.searchParams.get('redirect_uri')).toBe('era://oauth2callback')
+    expect(authUrl.searchParams.get('redirect_uri')).toMatch(
+      /^http:\/\/127\.0\.0\.1:\d+\/oauth2callback$/
+    )
+    expect(response.status).toBe(200)
+    expect(response.headers.get('content-type')).toContain('text/html')
+    expect(response.headers.get('cache-control')).toBe('no-store')
+    expect(response.headers.get('x-content-type-options')).toBe('nosniff')
+    expect(response.headers.get('content-security-policy')).toContain("default-src 'none'")
+    expect(await response.text()).toContain('Google Drive connected')
     const stored = computer.settings.getSettings().driveRefreshToken
     expect(stored).toBeDefined()
     expect(stored).not.toContain('refresh-1')
@@ -92,41 +101,47 @@ describe('signing in', () => {
     const connecting = computer.drive.connect()
     await expect.poll(() => state).toBeDefined()
 
-    const answer = (params: Record<string, string>): void => {
+    const stray = await fetch(new URL('/favicon.ico', callback))
+    expect(stray.status).toBe(404)
+
+    const answer = (params: Record<string, string>): Promise<Response> => {
       const url = new URL(callback)
       url.search = String(new URLSearchParams(params))
-      DriveOAuthServer.handleCustomProtocolUrl(url.toString())
+      return fetch(url)
     }
-    answer({ code: 'stolen', state: 'guess' })
-    // Let a wrongly accepted answer reach Google before the real one arrives
-    await new Promise((r) => setTimeout(r, 20))
+    const forged = await answer({ code: 'stolen', state: 'guess' })
+    expect(forged.status).toBe(400)
     expect(google.requests).toEqual([])
-    answer({ code: 'c', state })
+    const accepted = await answer({ code: 'c', state })
+    expect(accepted.status).toBe(200)
 
     expect(await connecting).toEqual({ success: true })
   })
 
-  it('a sign-in that is given up reports so instead of waiting forever', async () => {
+  it('a sign-in that is given up reports so and closes the loopback listener', async () => {
     const computer = makeComputer({ connected: false })
-    let opened = false
-    vi.spyOn(shell, 'openExternal').mockImplementation(async () => {
-      opened = true
+    let callbackUrl: URL | undefined
+    vi.spyOn(shell, 'openExternal').mockImplementation(async (url) => {
+      callbackUrl = new URL(new URL(url).searchParams.get('redirect_uri')!)
     })
     const connecting = computer.drive.connect()
-    await expect.poll(() => opened).toBe(true)
+    await expect.poll(() => callbackUrl).toBeDefined()
     await computer.drive.disconnect()
     expect(await connecting).toEqual({ success: false, error: 'Sign-in was cancelled' })
     expect(computer.settings.getSettings().driveRefreshToken).toBeUndefined()
+    await expect(fetch(callbackUrl!)).rejects.toThrow()
   })
 
   it('reports that the user declined', async () => {
-    const { result } = await signIn((state) => ({ error: 'access_denied', state }))
+    const { result, response } = await signIn((state) => ({ error: 'access_denied', state }))
+    expect(response.status).toBe(400)
     expect(result).toEqual({ success: false, error: 'access_denied' })
   })
 
   it('asks again when the user left the needed permission unchecked', async () => {
     google.scope = 'https://www.googleapis.com/auth/drive.file'
-    const { computer, result } = await signIn((state) => ({ code: 'c', state }))
+    const { computer, result, response } = await signIn((state) => ({ code: 'c', state }))
+    expect(response.status).toBe(400)
     expect(result).toMatchObject({ success: false })
     expect((result as { error: string }).error).toContain('needs permission')
     expect(computer.drive.getStatus().isConnected).toBe(false)
@@ -134,7 +149,8 @@ describe('signing in', () => {
 
   it('fails clearly when Google sends no lasting sign-in', async () => {
     google.issuedRefreshToken = null
-    const { result } = await signIn((state) => ({ code: 'c', state }))
+    const { result, response } = await signIn((state) => ({ code: 'c', state }))
+    expect(response.status).toBe(400)
     expect(result).toEqual({ success: false, error: 'No refresh token received' })
   })
 })

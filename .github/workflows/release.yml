@@ -13,7 +13,7 @@
 #   GOOGLE_OAUTH_CLIENT_SECRET  Drive sync
 #   CSC_LINK, CSC_KEY_PASSWORD  Optional: macOS signing certificate (base64 .p12) and password
 # Repository variables (optional):
-#   GOOGLE_OAUTH_REDIRECT_URI, SUPPORT_EMAIL
+#   SUPPORT_EMAIL
 # GitHub Environments (recommended):
 #   release                     Configure required reviewers to approve publishing drafts.
 
@@ -121,7 +121,6 @@ jobs:
       UPDATE_PUBLIC_KEY: ${{ secrets.UPDATE_PUBLIC_KEY }}
       GOOGLE_OAUTH_CLIENT_ID: ${{ secrets.GOOGLE_OAUTH_CLIENT_ID }}
       GOOGLE_OAUTH_CLIENT_SECRET: ${{ secrets.GOOGLE_OAUTH_CLIENT_SECRET }}
-      GOOGLE_OAUTH_REDIRECT_URI: ${{ vars.GOOGLE_OAUTH_REDIRECT_URI || 'era://oauth2callback' }}
       SUPPORT_EMAIL: ${{ vars.SUPPORT_EMAIL }}
       # electron-builder uploads to the draft created by `prepare`
       GH_TOKEN: ${{ github.token }}

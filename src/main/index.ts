@@ -32,7 +32,6 @@ import { UpdateService } from './services/UpdateService'
 import { RevisionScheduler } from './services/RevisionScheduler'
 import { showNativeNotification } from './platform/notifications'
 import { GlobalShortcutManager } from './services/GlobalShortcutManager'
-import { DriveOAuthServer } from './sync/driveOAuthServer'
 import { startSleepWitness, stopSleepWitness } from './platform/sleepWitness'
 
 logger.init()
@@ -539,25 +538,7 @@ if (!gotTheLock) {
       }
     })
 
-    // Register OS protocol scheme (era://) for OAuth deep linking
-    DriveOAuthServer.registerProtocolClient()
-
-    app.on('open-url', (event, url) => {
-      if (DriveOAuthServer.handleCustomProtocolUrl(url)) {
-        event.preventDefault()
-        windowManager.focusOrRestoreMainWindow()
-      }
-    })
-
     app.on('second-instance', (_, commandLine) => {
-      const customUrl = commandLine
-        .map((arg) => arg.trim().replace(/^["']|["']$/g, ''))
-        .find((arg) => arg.startsWith('era://'))
-      if (customUrl && DriveOAuthServer.handleCustomProtocolUrl(customUrl)) {
-        windowManager.focusOrRestoreMainWindow()
-        return
-      }
-
       showMainWindow()
 
       const activeMain = windowManager.getMainWindow()
@@ -579,12 +560,6 @@ if (!gotTheLock) {
     })
 
     const initialMain = windowManager.getMainWindow()
-    const initialCustomUrl = process.argv
-      .map((arg) => arg.trim().replace(/^["']|["']$/g, ''))
-      .find((arg) => arg.startsWith('era://'))
-    if (initialCustomUrl) {
-      DriveOAuthServer.handleCustomProtocolUrl(initialCustomUrl)
-    }
 
     if (process.argv.includes('--settings') && initialMain) {
       const sendSettings = (): void => {

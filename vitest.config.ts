@@ -29,8 +29,7 @@ export default defineConfig({
     },
     silent: 'passed-only',
     env: {
-      GOOGLE_OAUTH_CLIENT_ID: 'test-client',
-      GOOGLE_OAUTH_REDIRECT_URI: 'era://oauth2callback'
+      GOOGLE_OAUTH_CLIENT_ID: 'test-client'
     },
     projects: [
       {
