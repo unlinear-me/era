@@ -6,7 +6,7 @@ import { ToastContext, type ToastItem, type ToastType } from '../../lib/useToast
 
 export function ToastProvider({ children }: { children: React.ReactNode }): React.JSX.Element {
   const [toasts, setToasts] = useState<ToastItem[]>([])
-  const timerMapRef = useRef<Map<string, NodeJS.Timeout>>(new Map())
+  const timerMapRef = useRef<Map<string, ReturnType<typeof setTimeout>>>(new Map())
 
   const clearToastTimer = useCallback((id: string): void => {
     const timer = timerMapRef.current.get(id)

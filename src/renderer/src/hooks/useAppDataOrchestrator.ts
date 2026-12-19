@@ -216,7 +216,7 @@ export function useAppDataOrchestrator({
   }, [loadTodayData, loadHeatmap, setTheme, setInterval_, setDailyFocusTargetMinutes])
 
   useEffect(() => {
-    let debounceTimer: NodeJS.Timeout | null = null
+    let debounceTimer: ReturnType<typeof setTimeout> | null = null
     let isRefreshing = false
     let pendingRefresh = false
 
