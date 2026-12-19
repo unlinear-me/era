@@ -91,6 +91,47 @@ export default defineConfig(
     }
   },
   {
+    files: ['src/shared/**/*.{ts,tsx}'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          patterns: [
+            {
+              group: ['@/*', '**/main/**', '**/renderer/**', '**/preload/**'],
+              message:
+                'Shared contracts must remain pure and must not import from main, preload, or renderer.'
+            },
+            {
+              regex: '^\\.\\./\\.\\./\\.\\./(?!build/)',
+              message: 'Use @shared/* path alias instead of deep relative imports.'
+            }
+          ]
+        }
+      ]
+    }
+  },
+  {
+    files: ['src/preload/**/*.{ts,tsx}'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          patterns: [
+            {
+              group: ['@/*', '**/main/**', '**/renderer/**'],
+              message: 'Preload bridge must only import from @shared/* and Electron/Node APIs.'
+            },
+            {
+              regex: '^\\.\\./\\.\\./\\.\\./(?!build/)',
+              message: 'Use @shared/* path alias instead of deep relative imports.'
+            }
+          ]
+        }
+      ]
+    }
+  },
+  {
     files: ['scripts/**', 'tests/**/*.cjs'],
     rules: {
       '@typescript-eslint/no-explicit-any': 'off',
