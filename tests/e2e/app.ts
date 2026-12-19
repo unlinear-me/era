@@ -137,6 +137,27 @@ export class EraApp {
   }
 }
 
+async function closeWithTimeout(app: ElectronApplication, timeoutMs = 10_000): Promise<void> {
+  const proc = app.process()
+  const closePromise = app.close().catch(() => undefined)
+  let timer: NodeJS.Timeout | undefined
+  const timedOut = await Promise.race([
+    closePromise.then(() => false),
+    new Promise<boolean>((resolve) => {
+      timer = setTimeout(() => resolve(true), timeoutMs)
+    })
+  ])
+  if (timer) clearTimeout(timer)
+  if (!timedOut) return
+  console.warn(`era.app.close() exceeded ${timeoutMs}ms; sending SIGKILL to pid ${proc.pid}`)
+  try {
+    proc.kill('SIGKILL')
+  } catch {
+    // Process may have already exited.
+  }
+  await Promise.race([closePromise, new Promise<void>((resolve) => setTimeout(resolve, 2_000))])
+}
+
 export const test = base.extend<{ era: EraApp }>({
   // eslint-disable-next-line no-empty-pattern
   era: async ({}, provide) => {
@@ -146,7 +167,7 @@ export const test = base.extend<{ era: EraApp }>({
       await era.open()
       await provide(era)
     } finally {
-      await era.app?.close().catch(() => undefined)
+      if (era.app) await closeWithTimeout(era.app)
       rmSync(userData, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 })
     }
     expect(era.errors).toEqual([])
