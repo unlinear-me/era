@@ -1,6 +1,6 @@
 {
   "name": "era",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "description": "An honest mirror for your time — log what you actually did and watch your hours compound across days, months, years, decades, and a life.",
   "main": "./out/main/index.js",
   "author": "unlinear",
