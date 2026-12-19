@@ -18,7 +18,14 @@ export function replaceableAppBundle(execPath?: string): string | null {
   const exe = execPath ?? process.execPath
   const bundle = /^(.+\.app)\/Contents\/MacOS\/[^/]+$/.exec(exe)?.[1]
   // A translocated app runs from a read-only copy, which cannot be replaced
-  if (!bundle || bundle.includes('/AppTranslocation/')) return null
+  if (
+    !bundle ||
+    !path.isAbsolute(bundle) ||
+    bundle.includes('\0') ||
+    bundle.includes('/AppTranslocation/')
+  ) {
+    return null
+  }
   try {
     fs.accessSync(path.dirname(bundle), fs.constants.W_OK)
     return bundle
@@ -97,13 +104,27 @@ export async function launchInstaller(params: LaunchInstallerOptions): Promise<b
   if (platform === 'linux' && file.endsWith('.AppImage')) {
     fs.chmodSync(file, 0o755)
     const current = process.env.APPIMAGE
-    if (!current) {
+    if (!current || !path.isAbsolute(current) || current.includes('\0')) {
       shell.showItemInFolder(file)
       return false
     }
-    // Only one era can run, so the new one takes over once this one has exited
-    const script = 'while kill -0 "$3" 2>/dev/null; do sleep 0.2; done; mv -f "$1" "$2"; exec "$2"'
-    await spawnDetached('sh', ['-c', script, 'sh', file, current, String(process.pid)], {}, spawnFn)
+    // Only one era can run, so the new one takes over once this one has exited.
+    // Paths travel in the environment, so no quoting can break the script.
+    const script =
+      'while kill -0 "$ERA_UPDATE_PID" 2>/dev/null; do sleep 0.2; done; mv -f -- "$ERA_UPDATE_FILE" "$ERA_UPDATE_TARGET"; exec "$ERA_UPDATE_TARGET"'
+    await spawnDetached(
+      'sh',
+      ['-c', script],
+      {
+        env: {
+          ...process.env,
+          ERA_UPDATE_PID: String(process.pid),
+          ERA_UPDATE_FILE: file,
+          ERA_UPDATE_TARGET: current
+        }
+      },
+      spawnFn
+    )
     return true
   }
   if (platform === 'darwin' && file.endsWith('.zip')) {
@@ -118,19 +139,31 @@ export async function launchInstaller(params: LaunchInstallerOptions): Promise<b
     fs.rmSync(staged, { recursive: true, force: true })
     await runToEnd('ditto', ['-x', '-k', file, staged], spawnFn)
     const appName = fs.readdirSync(staged).find((name) => name.endsWith('.app'))
-    if (!appName) throw new Error('The update holds no app')
-    // Swapped once era has exited; the old app comes back if the new one cannot be moved in
+    if (!appName || path.basename(appName) !== appName || appName.includes('\0')) {
+      throw new Error('The update holds no app')
+    }
+    const stagedApp = path.join(staged, appName)
+    // Swapped once era has exited; the old app comes back if the new one cannot be moved in.
+    // Paths travel in the environment, so no quoting can break the script.
     const script = [
-      'while kill -0 "$3" 2>/dev/null; do sleep 0.2; done',
-      'rm -rf "$2.old"',
-      'if mv "$2" "$2.old"; then if mv "$1" "$2"; then rm -rf "$2.old"; else mv "$2.old" "$2"; fi; fi',
-      'rm -rf "$4"',
-      'open "$2"'
+      'while kill -0 "$ERA_UPDATE_PID" 2>/dev/null; do sleep 0.2; done',
+      'rm -rf -- "$ERA_UPDATE_TARGET.old"',
+      'if mv -- "$ERA_UPDATE_TARGET" "$ERA_UPDATE_TARGET.old"; then if mv -- "$ERA_UPDATE_FILE" "$ERA_UPDATE_TARGET"; then rm -rf -- "$ERA_UPDATE_TARGET.old"; else mv -- "$ERA_UPDATE_TARGET.old" "$ERA_UPDATE_TARGET"; fi; fi',
+      'rm -rf -- "$ERA_UPDATE_STAGED"',
+      'open -- "$ERA_UPDATE_TARGET"'
     ].join('; ')
     await spawnDetached(
       'sh',
-      ['-c', script, 'sh', path.join(staged, appName), bundle, String(process.pid), staged],
-      {},
+      ['-c', script],
+      {
+        env: {
+          ...process.env,
+          ERA_UPDATE_PID: String(process.pid),
+          ERA_UPDATE_FILE: stagedApp,
+          ERA_UPDATE_TARGET: bundle,
+          ERA_UPDATE_STAGED: staged
+        }
+      },
       spawnFn
     )
     return true
