@@ -35,6 +35,12 @@ win:
   icon: build/icon.ico
   # Windows builds are unsigned; era verifies updates via Ed25519 .sig files, not electron-updater
   verifyUpdateCodeSignature: false
+  # better-sqlite3 v13 ships flat prebuilds/<os>-<arch>.node files that electron-builder v27's
+  # verifyNativeBinaries doesn't recognize as multi-platform, so exclude non-target binaries
+  fileOptions:
+    files:
+      - '!node_modules/better-sqlite3/prebuilds/{darwin,linux,linuxmusl}-*.node'
+      - '!node_modules/better-sqlite3/prebuilds/win32-!(${arch}).node'
 nsis:
   oneClick: false
   allowToChangeInstallationDirectory: true
@@ -58,6 +64,10 @@ mac:
   icon: build/icon.icns
   category: public.app-category.productivity
   artifactName: ${productName}-${version}.${ext}
+  fileOptions:
+    files:
+      - '!node_modules/better-sqlite3/prebuilds/{win32,linux,linuxmusl}-*.node'
+      - '!node_modules/better-sqlite3/prebuilds/darwin-!(${arch}).node'
   sign:
     entitlements: build/entitlements.mac.plist
     entitlementsInherit: build/entitlements.mac.inherit.plist
@@ -70,3 +80,7 @@ linux:
   maintainer: unlinear-me <support@unlinear.me>
   icon: build/icon.png
   artifactName: ${productName}-${version}.${ext}
+  fileOptions:
+    files:
+      - '!node_modules/better-sqlite3/prebuilds/{darwin,win32,linuxmusl}-*.node'
+      - '!node_modules/better-sqlite3/prebuilds/linux-!(${arch}).node'
