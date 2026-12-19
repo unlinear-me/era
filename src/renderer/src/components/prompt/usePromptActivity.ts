@@ -49,11 +49,18 @@ export function usePromptActivity(params: UsePromptActivityParams): UsePromptAct
   } = params
 
   // When the visible prompt appeared; 0 while the prompt is hidden
-  const promptAppearedAtRef = useRef<number>(Date.now())
+  const promptAppearedAtRef = useRef<number>(0)
   /** The user's first reaction to the visible prompt; 0 until then. */
   const promptAnsweredAtRef = useRef<number>(0)
   /** Last time the prompt appeared or was used; 0 while it is hidden. */
-  const lastActivityAtRef = useRef<number>(promptAppearedAtRef.current)
+  const lastActivityAtRef = useRef<number>(0)
+  useEffect(() => {
+    if (promptAppearedAtRef.current === 0) {
+      const now = Date.now()
+      promptAppearedAtRef.current = now
+      lastActivityAtRef.current = now
+    }
+  }, [])
   const awayCheckInFlightRef = useRef(false)
   /** An unanswered prompt asks again whether the user is away no sooner than this. */
   const nextAwayCheckAtRef = useRef(0)

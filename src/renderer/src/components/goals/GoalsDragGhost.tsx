@@ -1,5 +1,5 @@
 import type React from 'react'
-import { useRef, useEffect } from 'react'
+import { useRef, useEffect, useLayoutEffect } from 'react'
 import { cn } from '../../lib/utils'
 import { getGroupTheme, getPreferredGroupColor } from '../../lib/groupTheme'
 import type { DragState, ColumnId, HoverTarget, GroupHoverTarget } from './types'
@@ -40,16 +40,18 @@ export function GoalsDragGhost({
     }
   }, [drag?.active])
 
-  if (!drag?.active) return null
+  useLayoutEffect(() => {
+    if (!drag?.active || !ghostRef.current || !currentPosRef.current) return
+    ghostRef.current.style.transform = `translate3d(${currentPosRef.current.x + 12}px, ${currentPosRef.current.y - 14}px, 0)`
+  })
 
-  const currentX = currentPosRef.current ? currentPosRef.current.x : drag.x
-  const currentY = currentPosRef.current ? currentPosRef.current.y : drag.y
+  if (!drag?.active) return null
 
   return (
     <div
       ref={ghostRef}
       className="fixed z-9999 pointer-events-none select-none top-0 left-0 will-change-transform"
-      style={{ transform: `translate3d(${currentX + 12}px, ${currentY - 14}px, 0)` }}
+      style={{ transform: `translate3d(${drag.x + 12}px, ${drag.y - 14}px, 0)` }}
     >
       {drag.type === 'multi' ? (
         <div className="apple-glass rounded-xl px-4 py-2.5 shadow-apple-popover border border-primary/60 flex items-center gap-3">

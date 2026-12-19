@@ -1,5 +1,5 @@
 import type React from 'react'
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { cn } from '../../lib/utils'
 import { Icon } from '../ui/icon'
 import { GoogleDriveLogo } from '../ui/GoogleDriveLogo'
@@ -85,14 +85,16 @@ export function DeleteDataModal({
   const [uploadDone, setUploadDone] = useState(false)
   const [deleteBackups, setDeleteBackups] = useState(false)
 
-  useEffect(() => {
+  const [prevIsOpen, setPrevIsOpen] = useState(isOpen)
+  if (isOpen !== prevIsOpen) {
+    setPrevIsOpen(isOpen)
     if (isOpen) {
       setStep(1)
       setDownloadDone(false)
       setUploadDone(false)
       setDeleteBackups(false)
     }
-  }, [isOpen])
+  }
 
   const handleClose = (): void => {
     if (!isDeleting) onClose()

@@ -43,12 +43,29 @@ export function RestoreBackupModal({
   const [isRestoring, setIsRestoring] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
+  const [prevIsOpen, setPrevIsOpen] = useState(isOpen)
+  if (isOpen !== prevIsOpen) {
+    setPrevIsOpen(isOpen)
+    if (isOpen) {
+      setBackups(null)
+      setSelected(null)
+      setError(null)
+    }
+  }
+
+  const [prevSelectedId, setPrevSelectedId] = useState<string | null>(selected?.id ?? null)
+  const currentSelectedId = selected?.id ?? null
+  if (currentSelectedId !== prevSelectedId) {
+    setPrevSelectedId(currentSelectedId)
+    if (currentSelectedId) {
+      setCounts(null)
+      setError(null)
+    }
+  }
+
   useEffect(() => {
     if (!isOpen) return
     let active = true
-    setBackups(null)
-    setSelected(null)
-    setError(null)
     window.api.sync
       .listBackups()
       .then((res) => {
@@ -65,8 +82,6 @@ export function RestoreBackupModal({
   useEffect(() => {
     if (!selected) return
     let active = true
-    setCounts(null)
-    setError(null)
     window.api.sync
       .previewBackup(selected.id)
       .then((res) => {

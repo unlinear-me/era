@@ -18,10 +18,17 @@ export function QuickCaptureModal({
   const [isSaving, setIsSaving] = useState(false)
   const inputRef = useRef<HTMLInputElement>(null)
 
-  useEffect(() => {
+  const [prevIsOpen, setPrevIsOpen] = useState(isOpen)
+  if (isOpen !== prevIsOpen) {
+    setPrevIsOpen(isOpen)
     if (isOpen) {
       setText('')
       setIsSaving(false)
+    }
+  }
+
+  useEffect(() => {
+    if (isOpen) {
       requestAnimationFrame(() => {
         inputRef.current?.focus()
       })

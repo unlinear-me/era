@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useLayoutEffect, useRef } from 'react'
 
 interface UseDialogA11yOptions {
   isOpen: boolean
@@ -26,13 +26,16 @@ export function useDialogA11y<T extends HTMLElement = HTMLDivElement>({
   const containerRef = useRef<T | null>(null)
   const previousActiveElementRef = useRef<HTMLElement | null>(null)
   const onCloseRef = useRef(onClose)
-  onCloseRef.current = onClose
   const shouldIgnoreFocusOutRef = useRef(shouldIgnoreFocusOut)
-  shouldIgnoreFocusOutRef.current = shouldIgnoreFocusOut
   const closeOnEscapeRef = useRef(closeOnEscape)
-  closeOnEscapeRef.current = closeOnEscape
   const initialFocusRefRef = useRef(initialFocusRef)
-  initialFocusRefRef.current = initialFocusRef
+
+  useLayoutEffect(() => {
+    onCloseRef.current = onClose
+    shouldIgnoreFocusOutRef.current = shouldIgnoreFocusOut
+    closeOnEscapeRef.current = closeOnEscape
+    initialFocusRefRef.current = initialFocusRef
+  })
 
   useEffect(() => {
     if (!isOpen) return

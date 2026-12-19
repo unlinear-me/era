@@ -43,12 +43,14 @@ export function Calendar({
 }: CalendarProps): React.JSX.Element {
   const today = localDateStr(new Date())
   const [cursor, setCursor] = useState(value || today)
+  const [prevValue, setPrevValue] = useState(value)
   const gridRef = useRef<HTMLDivElement>(null)
   const moveFocusRef = useRef(autoFocus)
 
-  useEffect(() => {
+  if (value !== prevValue) {
+    setPrevValue(value)
     if (value) setCursor(value)
-  }, [value])
+  }
 
   useEffect(() => {
     if (!moveFocusRef.current) return
@@ -56,7 +58,7 @@ export function Calendar({
     gridRef.current?.querySelector<HTMLElement>(`[data-date="${cursor}"]`)?.focus()
   }, [cursor])
 
-  const weekStart = useMemo(firstDayOfWeek, [])
+  const weekStart = useMemo(() => firstDayOfWeek(), [])
   const month = cursor.slice(0, 7)
 
   const weeks = useMemo(() => {

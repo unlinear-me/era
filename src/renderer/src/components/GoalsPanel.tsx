@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useRef, useState, memo } from 'react'
+import { useCallback, useLayoutEffect, useMemo, useRef, useState, memo } from 'react'
 import { type Task } from '@shared/types/task'
 import { useToast } from '../lib/useToast'
 import { type GroupColorId } from '../lib/groupTheme'
@@ -115,7 +115,9 @@ function GoalsPanelComponent({
     processedGoalsByColumn
   } = useGoalsOrganize(dailyGoals, customCreatedGroups, groupRegistryVersion)
 
-  selectedGroupFilterRef.current = selectedGroupFilter
+  useLayoutEffect(() => {
+    selectedGroupFilterRef.current = selectedGroupFilter
+  }, [selectedGroupFilter])
 
   const visibleGoalsInOrder = useMemo(
     () => computeVisibleGoalsInOrder(processedGoalsByColumn, groupByTag, collapsedCols),
@@ -208,6 +210,11 @@ function GoalsPanelComponent({
     setSortOption,
     interceptAmbiguity
   })
+
+  const shouldIgnoreCardClick = useCallback(
+    () => Boolean(longPressTriggeredRef.current || didDragOccurRef.current),
+    [longPressTriggeredRef, didDragOccurRef]
+  )
 
   const onCloseOverlays = useCallback((): boolean => {
     const hadOpenOverlay = Boolean(
@@ -332,8 +339,7 @@ function GoalsPanelComponent({
           moveGoal,
           onCarryToToday: handleCarryToToday,
           onRescheduleGoal: handleRescheduleGoal,
-          longPressTriggeredRef,
-          didDragOccurRef
+          shouldIgnoreCardClick
         }}
       >
         <GoalsKanbanView

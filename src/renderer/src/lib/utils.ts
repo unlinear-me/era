@@ -132,7 +132,7 @@ export function calculateStreakStats(
   minMinutes: number
 ): StreakStats {
   const qualifyingMinutes = (val: unknown): number => {
-    let minutes = 0
+    let minutes: number
     if (typeof val === 'number') {
       minutes = val
     } else if (val && typeof val === 'object' && 'focusMinutes' in val) {

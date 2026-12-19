@@ -11,7 +11,7 @@ import { build } from 'esbuild'
 const require = createRequire(import.meta.url)
 const outDir = mkdtempSync(join(tmpdir(), 'era-seed-'))
 const outfile = join(outDir, 'seed.cjs')
-let status = 1
+let status
 try {
   await build({
     entryPoints: [join(dirname(fileURLToPath(import.meta.url)), 'seed.ts')],

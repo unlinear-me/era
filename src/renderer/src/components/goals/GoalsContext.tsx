@@ -46,8 +46,7 @@ export interface GoalsContextType {
   moveGoal: (goal: Task, newStatus: Task['status']) => Promise<void>
   onCarryToToday?: (goal: Task) => Promise<void>
   onRescheduleGoal?: (goal: Task, deadline?: string) => Promise<void>
-  longPressTriggeredRef?: React.MutableRefObject<boolean>
-  didDragOccurRef?: React.MutableRefObject<boolean>
+  shouldIgnoreCardClick?: () => boolean
 }
 
 const GoalsContext = createContext<GoalsContextType | null>(null)

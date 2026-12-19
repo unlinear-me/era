@@ -1,4 +1,4 @@
-import { useState, useCallback, useMemo, useEffect } from 'react'
+import { useState, useCallback, useMemo } from 'react'
 import { type Task } from '@shared/types/task'
 
 export interface UseGoalsBulkActionsReturn {
@@ -24,29 +24,26 @@ export function useGoalsBulkActions(visibleGoals: Task[]): UseGoalsBulkActionsRe
   const [lastSelectedGoalId, setLastSelectedGoalId] = useState<string | null>(null)
 
   // A task that is not shown, such as by a filter, must not be changed along with the others
-  useEffect(() => {
+  const [prevVisibleGoals, setPrevVisibleGoals] = useState(visibleGoals)
+  if (visibleGoals !== prevVisibleGoals) {
+    setPrevVisibleGoals(visibleGoals)
     const visibleIds = new Set(visibleGoals.map((g) => g.id))
-    setSelectedGoalIds((prev) => {
-      if (prev.size === 0) return prev
+    if (selectedGoalIds.size > 0) {
       let hasRemoved = false
       const next = new Set<string>()
-      for (const id of prev) {
+      for (const id of selectedGoalIds) {
         if (visibleIds.has(id)) {
           next.add(id)
         } else {
           hasRemoved = true
         }
       }
-      return hasRemoved ? next : prev
-    })
-
-    setLastSelectedGoalId((prevLast) => {
-      if (prevLast && !visibleIds.has(prevLast)) {
-        return null
-      }
-      return prevLast
-    })
-  }, [visibleGoals])
+      if (hasRemoved) setSelectedGoalIds(next)
+    }
+    if (lastSelectedGoalId && !visibleIds.has(lastSelectedGoalId)) {
+      setLastSelectedGoalId(null)
+    }
+  }
 
   const isSelected = useCallback(
     (goalId: string): boolean => {

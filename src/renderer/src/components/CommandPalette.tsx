@@ -71,10 +71,17 @@ export function CommandPalette({
   const listRef = useRef<HTMLDivElement | null>(null)
   const dialogRef = useDialogA11y<HTMLDivElement>({ isOpen, onClose, initialFocusRef: inputRef })
 
-  useEffect(() => {
+  const [prevIsOpen, setPrevIsOpen] = useState(isOpen)
+  if (isOpen !== prevIsOpen) {
+    setPrevIsOpen(isOpen)
     if (isOpen) {
       setQuery('')
       setSelected(0)
+    }
+  }
+
+  useEffect(() => {
+    if (isOpen) {
       window.api.horizonGoals
         .getAll()
         .then((all) => setHorizonGoals(all))

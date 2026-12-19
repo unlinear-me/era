@@ -1,5 +1,5 @@
 import type React from 'react'
-import { useState, useEffect } from 'react'
+import { useState } from 'react'
 import { MAX_SESSION_MINUTES } from '@shared/types/session'
 import { type ThemeMode } from '@shared/types/settings'
 import { Switch } from '../ui/switch'
@@ -47,13 +47,14 @@ export function GeneralSettingsSection({
   const [hoursInput, setHoursInput] = useState<string>(() =>
     dailyFocusTarget > 0 ? String(+(dailyFocusTarget / 60).toFixed(2)) : '0'
   )
-
-  useEffect(() => {
+  const [prevDailyFocusTarget, setPrevDailyFocusTarget] = useState(dailyFocusTarget)
+  if (dailyFocusTarget !== prevDailyFocusTarget) {
+    setPrevDailyFocusTarget(dailyFocusTarget)
     const currentMins = Math.round((parseFloat(hoursInput) || 0) * 60)
     if (currentMins !== dailyFocusTarget) {
       setHoursInput(dailyFocusTarget > 0 ? String(+(dailyFocusTarget / 60).toFixed(2)) : '0')
     }
-  }, [dailyFocusTarget, hoursInput])
+  }
   return (
     <>
       <SettingsGroup id="settings-general" title="General">

@@ -1,5 +1,5 @@
 import type React from 'react'
-import { useState, useEffect, useRef, useCallback } from 'react'
+import { useState, useEffect, useLayoutEffect, useRef, useCallback } from 'react'
 import { type Task } from '@shared/types/task'
 import { type ReminderStatus, type SessionTimerPayload } from '@shared/types/session'
 import { type SyncTarget } from '@shared/types/sync'
@@ -24,11 +24,13 @@ export function TaskbarWidget(): React.JSX.Element {
   const targetEpochRef = useRef<number>(0)
   const emptyInProgressStartEpochRef = useRef<number>(0)
   const dailyGoalsRef = useRef<Task[]>([])
-  dailyGoalsRef.current = dailyGoals
   const sessionRef = useRef<SessionTimerPayload | null>(session)
-  sessionRef.current = session
   const reminderStatusRef = useRef<ReminderStatus | null>(null)
-  reminderStatusRef.current = reminderStatus
+  useLayoutEffect(() => {
+    dailyGoalsRef.current = dailyGoals
+    sessionRef.current = session
+    reminderStatusRef.current = reminderStatus
+  }, [dailyGoals, session, reminderStatus])
   const lastDateRef = useRef<string>(localDateStr(new Date()))
 
   const { hasMovedRef, handlePointerDown, handlePointerMove, handlePointerUp } = useWidgetDrag()
@@ -120,8 +122,10 @@ export function TaskbarWidget(): React.JSX.Element {
   }, [fetchGoals, fetchSession, fetchDailyTarget, checkDayRollover, fetchTodayMinutes])
 
   useEffect(() => {
-    void fetchStatus()
-    void fetchSession()
+    const initialTimer = window.setTimeout(() => {
+      void fetchStatus()
+      void fetchSession()
+    }, 0)
 
     const onVisibilityStatus = (): void => {
       if (!document.hidden) {
@@ -131,7 +135,10 @@ export function TaskbarWidget(): React.JSX.Element {
       }
     }
     document.addEventListener('visibilitychange', onVisibilityStatus)
-    return () => document.removeEventListener('visibilitychange', onVisibilityStatus)
+    return () => {
+      window.clearTimeout(initialTimer)
+      document.removeEventListener('visibilitychange', onVisibilityStatus)
+    }
   }, [fetchStatus, fetchSession, checkDayRollover])
 
   const updateCountdown = useCallback((): void => {
@@ -240,9 +247,12 @@ export function TaskbarWidget(): React.JSX.Element {
   ])
 
   useEffect(() => {
-    void fetchSession()
+    const initialTimer = window.setTimeout(() => {
+      void fetchSession()
+    }, 0)
     const cleanup = window.api.session.onSessionUpdate((payload) => setSession(payload))
     return () => {
+      window.clearTimeout(initialTimer)
       if (typeof cleanup === 'function') cleanup()
     }
   }, [fetchSession])

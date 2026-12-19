@@ -26,7 +26,10 @@ export function Popover({
   const panelRef = useRef<HTMLDivElement>(null)
   const [pos, setPos] = useState<{ left: number; top: number } | null>(null)
   const onDismissRef = useRef(onDismiss)
-  onDismissRef.current = onDismiss
+
+  useLayoutEffect(() => {
+    onDismissRef.current = onDismiss
+  })
 
   // Place it below the trigger, above it when there is more room there, and keep it on screen
   useLayoutEffect(() => {

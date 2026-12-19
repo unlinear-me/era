@@ -56,7 +56,10 @@ export function useDriveSettings({
   }, [])
 
   useEffect(() => {
-    void loadDriveStatus()
+    const timer = window.setTimeout(() => {
+      void loadDriveStatus()
+    }, 0)
+    return () => window.clearTimeout(timer)
   }, [loadDriveStatus])
 
   const isDriveBusy = driveStatus.isSyncing || driveStatus.backup.isRunning

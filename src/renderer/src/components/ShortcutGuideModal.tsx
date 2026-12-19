@@ -51,12 +51,16 @@ export function ShortcutGuideModal({
   const [customShortcuts, setCustomShortcuts] = useState<Record<string, string>>({})
 
   // Update active category when defaultCategory changes or when opening
-  useEffect(() => {
+  const [prevIsOpen, setPrevIsOpen] = useState(isOpen)
+  const [prevDefaultCategory, setPrevDefaultCategory] = useState(defaultCategory)
+  if (isOpen !== prevIsOpen || defaultCategory !== prevDefaultCategory) {
+    setPrevIsOpen(isOpen)
+    setPrevDefaultCategory(defaultCategory)
     if (isOpen) {
       setActiveCategory(defaultCategory)
       setSearchQuery('')
     }
-  }, [isOpen, defaultCategory])
+  }
 
   // Fetch settings to display current bindings for global hotkeys
   useEffect(() => {

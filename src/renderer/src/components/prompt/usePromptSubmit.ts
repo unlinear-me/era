@@ -99,7 +99,7 @@ export function usePromptSubmit(params: UsePromptSubmitParams): UsePromptSubmitR
       const isBreak = opt?.type === 'break'
       const finalActivityType: ActivityType = isBreak ? 'break' : 'productive'
 
-      let text = ''
+      let text: string
       let goalId: string | undefined
       let goalTitle: string | undefined
 

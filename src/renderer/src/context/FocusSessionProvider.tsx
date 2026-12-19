@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useCallback, useMemo } from 'react'
+import React, { useEffect, useLayoutEffect, useRef, useCallback, useMemo } from 'react'
 import { useToast } from '../lib/useToast'
 import {
   useTaskbarBadge,
@@ -51,11 +51,13 @@ export function FocusSessionProvider({
   const hasSessionHydratedRef = useRef(!window.api.session.getState)
 
   const onUpdateDailyGoalRef = useRef(onUpdateDailyGoal)
-  onUpdateDailyGoalRef.current = onUpdateDailyGoal
   const onDataRefreshRef = useRef(onDataRefresh)
-  onDataRefreshRef.current = onDataRefresh
   const availableGoalsRef = useRef(availableGoals)
-  availableGoalsRef.current = availableGoals
+  useLayoutEffect(() => {
+    onUpdateDailyGoalRef.current = onUpdateDailyGoal
+    onDataRefreshRef.current = onDataRefresh
+    availableGoalsRef.current = availableGoals
+  })
 
   const pendingRestoredGoalRef = useRef<{ id?: string; title?: string } | null>(null)
   const restartSessionRef = useRef<() => Promise<void>>(() => Promise.resolve())
@@ -193,7 +195,9 @@ export function FocusSessionProvider({
       logActiveTaskElapsed,
       toast
     })
-  restartSessionRef.current = restartSession
+  useLayoutEffect(() => {
+    restartSessionRef.current = restartSession
+  })
 
   useSessionQuickActions({
     startAfkBreak,

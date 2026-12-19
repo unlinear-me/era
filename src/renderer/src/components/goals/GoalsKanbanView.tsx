@@ -109,8 +109,7 @@ export interface GoalsKanbanViewProps {
   moveGoal?: (goal: Task, newStatus: Task['status']) => Promise<void>
   onCarryToToday?: (goal: Task) => Promise<void>
   onRescheduleGoal?: (goal: Task, deadline?: string) => Promise<void>
-  longPressTriggeredRef?: React.MutableRefObject<boolean>
-  didDragOccurRef?: React.MutableRefObject<boolean>
+  shouldIgnoreCardClick?: () => boolean
 }
 
 const EMPTY_GOALS: Task[] = []
@@ -156,8 +155,7 @@ export function GoalsKanbanView(props: GoalsKanbanViewProps): React.JSX.Element 
   const moveGoal = props.moveGoal ?? parentCtx?.moveGoal ?? ASYNC_NOOP
   const onCarryToToday = props.onCarryToToday ?? parentCtx?.onCarryToToday
   const onRescheduleGoal = props.onRescheduleGoal ?? parentCtx?.onRescheduleGoal
-  const longPressTriggeredRef = props.longPressTriggeredRef ?? parentCtx?.longPressTriggeredRef
-  const didDragOccurRef = props.didDragOccurRef ?? parentCtx?.didDragOccurRef
+  const shouldIgnoreCardClick = props.shouldIgnoreCardClick ?? parentCtx?.shouldIgnoreCardClick
 
   const {
     processedGoalsByColumn,
@@ -222,8 +220,7 @@ export function GoalsKanbanView(props: GoalsKanbanViewProps): React.JSX.Element 
       moveGoal,
       onCarryToToday,
       onRescheduleGoal,
-      longPressTriggeredRef,
-      didDragOccurRef
+      shouldIgnoreCardClick
     }),
     [
       dailyGoals,
@@ -248,8 +245,7 @@ export function GoalsKanbanView(props: GoalsKanbanViewProps): React.JSX.Element 
       moveGoal,
       onCarryToToday,
       onRescheduleGoal,
-      longPressTriggeredRef,
-      didDragOccurRef
+      shouldIgnoreCardClick
     ]
   )
 

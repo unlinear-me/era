@@ -72,15 +72,17 @@ export function DayReviewPanel({
     }
   }
 
+  const reviewGoals = review?.goals
+
   const incompleteGoals = useMemo((): Task[] => {
-    if (isToday || !review?.goals) return []
-    return review.goals.filter((g) => g.status !== 'done' && !g.deletedAt && !g.carriedToDate)
-  }, [isToday, review?.goals])
+    if (isToday || !reviewGoals) return []
+    return reviewGoals.filter((g) => g.status !== 'done' && !g.deletedAt && !g.carriedToDate)
+  }, [isToday, reviewGoals])
 
   const completedGoals = useMemo((): Task[] => {
-    if (!review?.goals) return []
-    return review.goals.filter((g) => g.status === 'done' && !g.deletedAt)
-  }, [review?.goals])
+    if (!reviewGoals) return []
+    return reviewGoals.filter((g) => g.status === 'done' && !g.deletedAt)
+  }, [reviewGoals])
 
   const activeTimeSpan = useMemo((): string | null => {
     if (!logs || logs.length === 0) return null

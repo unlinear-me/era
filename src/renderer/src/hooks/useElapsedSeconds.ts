@@ -3,13 +3,16 @@ import { useEffect, useState } from 'react'
 /** Whole seconds elapsed since `epoch` (ms), ticking while it is set. */
 export function useElapsedSeconds(epoch: number): number {
   const [elapsed, setElapsed] = useState(0)
+  const [prevEpoch, setPrevEpoch] = useState(epoch)
+  if (epoch !== prevEpoch) {
+    setPrevEpoch(epoch)
+    if (!epoch) setElapsed(0)
+  }
+
   useEffect(() => {
-    if (!epoch) {
-      setElapsed(0)
-      return
-    }
+    if (!epoch) return
     const update = (): void => setElapsed(Math.max(0, Math.floor((Date.now() - epoch) / 1000)))
-    update()
+    const initialTimer = window.setTimeout(update, 0)
 
     let timerId: number | null = null
     let active = true
@@ -37,6 +40,7 @@ export function useElapsedSeconds(epoch: number): number {
 
     return () => {
       active = false
+      window.clearTimeout(initialTimer)
       if (timerId !== null) window.clearTimeout(timerId)
       if (typeof document !== 'undefined') {
         document.removeEventListener('visibilitychange', onVisibility)

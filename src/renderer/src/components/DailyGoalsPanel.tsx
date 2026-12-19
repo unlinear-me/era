@@ -227,9 +227,11 @@ function DailyGoalsPanelComponent({
   const toast = useToast()
   const [editingId, setEditingId] = useState<string | null>(null)
 
-  useEffect(() => {
+  const [prevEditRequest, setPrevEditRequest] = useState(editRequest)
+  if (editRequest !== prevEditRequest) {
+    setPrevEditRequest(editRequest)
     if (editRequest) setEditingId(editRequest.id)
-  }, [editRequest])
+  }
 
   const existingGroups = useMemo(() => {
     const groups = new Map<string, { tag: string; color: string }>()
@@ -254,9 +256,14 @@ function DailyGoalsPanelComponent({
     })
   }, [])
 
+  const [prevTriggerAdd, setPrevTriggerAdd] = useState(triggerAdd)
+  if (triggerAdd !== prevTriggerAdd) {
+    setPrevTriggerAdd(triggerAdd)
+    if (triggerAdd > 0) setIsAdding(true)
+  }
+
   useEffect(() => {
     if (triggerAdd <= 0) return
-    setIsAdding(true)
     onResetTriggerAdd?.()
   }, [triggerAdd, onResetTriggerAdd])
 
