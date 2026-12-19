@@ -6,7 +6,7 @@ import {
   getActiveChimesCount
 } from './audioContext'
 
-const pendingAudioTimeouts = new Set<NodeJS.Timeout>()
+const pendingAudioTimeouts = new Set<ReturnType<typeof setTimeout>>()
 
 function safeScheduleDisconnect(nodeA: AudioNode, nodeB?: AudioNode, delayMs: number = 500): void {
   const timer = setTimeout(() => {

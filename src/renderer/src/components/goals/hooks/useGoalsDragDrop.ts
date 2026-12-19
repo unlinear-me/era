@@ -120,7 +120,7 @@ export function useGoalsDragDrop({
     return goals
   }, [])
 
-  const longPressTimerRef = useRef<NodeJS.Timeout | null>(null)
+  const longPressTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const longPressTriggeredRef = useRef<boolean>(false)
   const didDragOccurRef = useRef<boolean>(false)
   const cachedColumnRectsRef = useRef<Map<ColumnId, DOMRect>>(new Map())

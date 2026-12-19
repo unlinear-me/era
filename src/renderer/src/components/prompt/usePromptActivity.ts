@@ -129,7 +129,7 @@ export function usePromptActivity(params: UsePromptActivityParams): UsePromptAct
     if (!el) return
 
     let lastSentHeight = 0
-    let resizeTimer: NodeJS.Timeout | null = null
+    let resizeTimer: ReturnType<typeof setTimeout> | null = null
 
     const sendResize = (): void => {
       if (!containerRef.current) return
