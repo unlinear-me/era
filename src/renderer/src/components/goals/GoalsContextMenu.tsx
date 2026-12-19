@@ -56,15 +56,20 @@ export function GoalsContextMenu({
 
   const menuRef = useRef<HTMLDivElement>(null)
   const [adjustedPos, setAdjustedPos] = useState<{ x: number; y: number } | null>(null)
+  const [prevContextMenu, setPrevContextMenu] = useState(contextMenu)
 
-  useLayoutEffect(() => {
+  if (contextMenu !== prevContextMenu) {
+    setPrevContextMenu(contextMenu)
     if (!contextMenu) {
       setAdjustedPos(null)
       setShowRescheduleMenu(false)
       setShowGroupAssignMenu(false)
       setShowHorizonMenu(false)
-      return
     }
+  }
+
+  useLayoutEffect(() => {
+    if (!contextMenu) return
     const el = menuRef.current
     if (el) {
       const rect = el.getBoundingClientRect()

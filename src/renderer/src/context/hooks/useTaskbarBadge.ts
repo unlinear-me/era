@@ -1,4 +1,4 @@
-import { useRef, useCallback } from 'react'
+import { useRef, useCallback, useLayoutEffect } from 'react'
 import { type Task } from '@shared/types/task'
 import { type SessionTimerPayload } from '@shared/types/session'
 import { useFocusSessionStore } from '../focusSessionStore'
@@ -31,7 +31,9 @@ export interface TaskbarBadgeHookResult {
 
 export function useTaskbarBadge(getMetadata?: () => TaskbarTimerMetadata): TaskbarBadgeHookResult {
   const getMetadataRef = useRef(getMetadata)
-  getMetadataRef.current = getMetadata
+  useLayoutEffect(() => {
+    getMetadataRef.current = getMetadata
+  })
 
   const broadcastTick = useCallback(
     (

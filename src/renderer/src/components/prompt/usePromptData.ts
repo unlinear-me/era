@@ -1,5 +1,5 @@
 import type React from 'react'
-import { useState, useRef, useCallback, useEffect, useMemo } from 'react'
+import { useState, useRef, useCallback, useEffect, useLayoutEffect, useMemo } from 'react'
 import { type Task, DEFAULT_SORT_ORDER } from '@shared/types/task'
 import { type ReminderStatus, type SessionTimerPayload } from '@shared/types/session'
 import { type SyncTarget } from '@shared/types/sync'
@@ -64,11 +64,13 @@ export function usePromptData(): UsePromptDataResult {
   const isMountedRef = useRef(true)
   const afkBreakStartEpochRef = useRef<number>(0)
 
-  // Synchronously update refs during render so event handlers never see stale state
-  goalsRef.current = goals
-  stepRef.current = step
-  noteRef.current = note
-  statusRef.current = status
+  // Synchronously update refs after commit so event handlers never see stale state
+  useLayoutEffect(() => {
+    goalsRef.current = goals
+    stepRef.current = step
+    noteRef.current = note
+    statusRef.current = status
+  }, [goals, step, note, status])
 
   useEffect(() => {
     isMountedRef.current = true
@@ -135,7 +137,10 @@ export function usePromptData(): UsePromptDataResult {
   )
 
   useEffect(() => {
-    resetPrompt()
+    const timer = window.setTimeout(() => {
+      resetPrompt()
+    }, 0)
+    return () => window.clearTimeout(timer)
   }, [resetPrompt])
 
   // Listen for data:updated broadcast to keep prompt window synchronized with dashboard changes
@@ -195,11 +200,15 @@ export function usePromptData(): UsePromptDataResult {
   )
 
   // The chosen task is gone: ask again instead of answering for another one
-  useEffect(() => {
-    if (foundIndex >= 0 || status === 'saving') return
-    setSelectedId(null)
-    setStep((current) => (current === 'detail' ? 'select' : current))
-  }, [foundIndex, status])
+  const shouldClearSelection = foundIndex < 0 && status !== 'saving'
+  const [prevShouldClear, setPrevShouldClear] = useState(shouldClearSelection)
+  if (shouldClearSelection !== prevShouldClear) {
+    setPrevShouldClear(shouldClearSelection)
+    if (shouldClearSelection) {
+      setSelectedId(null)
+      setStep((current) => (current === 'detail' ? 'select' : current))
+    }
+  }
 
   const handleToggleGoalId = useCallback((id: string) => {
     setSelectedGoalIds((prev) => {

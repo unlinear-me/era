@@ -29,11 +29,22 @@ export function AmbiguityModal({
   const inputRef = useRef<HTMLInputElement>(null)
 
   // Reset state when modal opens or initialTitle changes
-  useEffect(() => {
+  const [prevKey, setPrevKey] = useState({ isOpen, initialTitle, initialFeedback })
+  if (
+    isOpen !== prevKey.isOpen ||
+    initialTitle !== prevKey.initialTitle ||
+    initialFeedback !== prevKey.initialFeedback
+  ) {
+    setPrevKey({ isOpen, initialTitle, initialFeedback })
     if (isOpen) {
       setRefinedTitle(initialTitle)
       setErrorFeedback(initialFeedback || null)
       setIsSubmitting(false)
+    }
+  }
+
+  useEffect(() => {
+    if (isOpen) {
       requestAnimationFrame(() => {
         if (inputRef.current) {
           inputRef.current.focus()
@@ -41,7 +52,7 @@ export function AmbiguityModal({
         }
       })
     }
-  }, [isOpen, initialTitle, initialFeedback])
+  }, [isOpen])
 
   const dialogRef = useDialogA11y<HTMLDivElement>({
     isOpen,

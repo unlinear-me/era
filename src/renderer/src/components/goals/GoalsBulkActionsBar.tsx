@@ -213,9 +213,11 @@ export function GoalsBulkActionsBar({
                 <span>Tomorrow</span>
               </div>
               <span className="text-[12px] text-muted-foreground">
-                {new Date(Date.now() + 86400000).toLocaleDateString(undefined, {
-                  weekday: 'short'
-                })}
+                {(() => {
+                  const d = new Date()
+                  d.setDate(d.getDate() + 1)
+                  return d.toLocaleDateString(undefined, { weekday: 'short' })
+                })()}
               </span>
             </button>
             <button

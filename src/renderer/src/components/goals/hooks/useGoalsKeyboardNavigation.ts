@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { type Task, DEFAULT_SORT_ORDER } from '@shared/types/task'
 import { type ColumnId, COLUMNS } from '../types'
 import { useToast } from '@/lib/useToast'
@@ -99,15 +99,20 @@ export function useGoalsKeyboardNavigation({
   const showAddFormRef = useRef<boolean>(showAddForm)
   const showShortcutsHelpRef = useRef<boolean>(showShortcutsHelp)
 
-  onAnnounceRef.current = onAnnounce
-  onReorderGoalRef.current = onReorderGoal
-  visibleGoalsRef.current = visibleGoals
-  dailyGoalsRef.current = dailyGoals
-  activeGoalIdRef.current = activeGoalId
-  selectedGoalIdsRef.current = selectedGoalIds
-  editingIdRef.current = editingId
-  showAddFormRef.current = showAddForm
-  showShortcutsHelpRef.current = showShortcutsHelp
+  const effectiveActiveGoalId =
+    activeGoalId && dailyGoals.some((g) => g.id === activeGoalId) ? activeGoalId : null
+
+  useLayoutEffect(() => {
+    onAnnounceRef.current = onAnnounce
+    onReorderGoalRef.current = onReorderGoal
+    visibleGoalsRef.current = visibleGoals
+    dailyGoalsRef.current = dailyGoals
+    activeGoalIdRef.current = effectiveActiveGoalId
+    selectedGoalIdsRef.current = selectedGoalIds
+    editingIdRef.current = editingId
+    showAddFormRef.current = showAddForm
+    showShortcutsHelpRef.current = showShortcutsHelp
+  })
 
   const getFullGoalsForColumn = useCallback((col: ColumnId): Task[] => {
     const targetStatus = COLUMNS.find((c) => c.id === col)?.status || col
@@ -122,13 +127,6 @@ export function useGoalsKeyboardNavigation({
   }, [])
 
   const scrollCard = useCallback((goalId: string) => scrollCardIntoView(goalId), [])
-
-  // Auto-clear activeGoalId if the focused task no longer exists
-  useEffect(() => {
-    if (activeGoalId && !dailyGoals.some((g) => g.id === activeGoalId)) {
-      setActiveGoalId(null)
-    }
-  }, [dailyGoals, activeGoalId])
 
   const callbacksRef = useRef({
     isActive,
@@ -153,28 +151,30 @@ export function useGoalsKeyboardNavigation({
     onOpenShortcuts
   })
 
-  callbacksRef.current = {
-    isActive,
-    isDragging,
-    hasOpenModal,
-    onCloseOverlays,
-    getFullGoalsForColumn,
-    toggleFocusMode,
-    toggleCollapse,
-    toggleSelectGoal,
-    startEdit,
-    deleteGoal,
-    moveGoal,
-    handleBulkMoveStatus,
-    setBulkDeleteModalOpen,
-    scrollCard,
-    setEditingId,
-    setShowAddForm,
-    setSelectedGoalIds,
-    setLastSelectedGoalId,
-    toast,
-    onOpenShortcuts
-  }
+  useLayoutEffect(() => {
+    callbacksRef.current = {
+      isActive,
+      isDragging,
+      hasOpenModal,
+      onCloseOverlays,
+      getFullGoalsForColumn,
+      toggleFocusMode,
+      toggleCollapse,
+      toggleSelectGoal,
+      startEdit,
+      deleteGoal,
+      moveGoal,
+      handleBulkMoveStatus,
+      setBulkDeleteModalOpen,
+      scrollCard,
+      setEditingId,
+      setShowAddForm,
+      setSelectedGoalIds,
+      setLastSelectedGoalId,
+      toast,
+      onOpenShortcuts
+    }
+  })
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent): void => {
@@ -375,7 +375,7 @@ export function useGoalsKeyboardNavigation({
   }, [])
 
   return {
-    activeGoalId,
+    activeGoalId: effectiveActiveGoalId,
     setActiveGoalId,
     showShortcutsHelp,
     setShowShortcutsHelp,

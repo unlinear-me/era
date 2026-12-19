@@ -1,5 +1,5 @@
 import type React from 'react'
-import { useRef, useEffect } from 'react'
+import { useRef, useEffect, useLayoutEffect } from 'react'
 import { MAX_FOCUS_OVERTIME_SECONDS } from '@shared/types/session'
 import { type Task } from '@shared/types/task'
 import { useFocusSessionStore, applyAuthoritativeSession } from '../focusSessionStore'
@@ -52,7 +52,9 @@ export function useFocusSessionTimerEngine({
   const chimePlayedForZeroRef = useRef(false)
   const lastBroadcastSecRef = useRef<number | null>(null)
   const onZeroReachedRef = useRef(onZeroReached)
-  onZeroReachedRef.current = onZeroReached
+  useLayoutEffect(() => {
+    onZeroReachedRef.current = onZeroReached
+  })
 
   // Wall-clock delta timer — immune to Chromium background throttling and OS sleep
   useEffect(() => {

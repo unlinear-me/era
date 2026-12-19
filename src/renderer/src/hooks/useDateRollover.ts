@@ -1,4 +1,4 @@
-import { useState, useRef, useEffect, useCallback } from 'react'
+import { useState, useRef, useEffect, useLayoutEffect, useCallback } from 'react'
 import { localDateStr } from '@shared/date'
 
 export interface UseDateRolloverOptions {
@@ -21,7 +21,9 @@ export function useDateRollover({
 }: UseDateRolloverOptions = {}): UseDateRolloverReturn {
   const [todayDateStr, setTodayDateStr] = useState<string>(() => localDateStr(new Date()))
   const todayDateStrRef = useRef<string>(todayDateStr)
-  todayDateStrRef.current = todayDateStr
+  useLayoutEffect(() => {
+    todayDateStrRef.current = todayDateStr
+  }, [todayDateStr])
 
   const getTodayStr = useCallback((): string => {
     return localDateStr(new Date())

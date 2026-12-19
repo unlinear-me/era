@@ -178,13 +178,17 @@ export function AddTaskCard({
     setIsConfirmingDiscard(false)
   }, [])
 
-  useEffect(() => {
+  const [prevIsExpanded, setPrevIsExpanded] = useState(isExpanded)
+  if (isExpanded !== prevIsExpanded) {
+    setPrevIsExpanded(isExpanded)
     setExpanded(isExpanded)
-  }, [isExpanded])
+  }
 
-  useEffect(() => {
+  const [prevTriggerFocus, setPrevTriggerFocus] = useState(triggerFocus)
+  if (triggerFocus !== prevTriggerFocus) {
+    setPrevTriggerFocus(triggerFocus)
     if (triggerFocus && triggerFocus > 0) setExpanded(true)
-  }, [triggerFocus])
+  }
 
   // A frame later, so it wins over focus being restored by whatever opened the form
   useEffect(() => {

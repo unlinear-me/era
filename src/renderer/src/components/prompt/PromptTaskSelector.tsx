@@ -36,6 +36,12 @@ export function PromptTaskSelector({
   const breakIndex = goals.length + 1
   const isSaving = status === 'saving'
 
+  const assignItemRef =
+    (index: number) =>
+    (el: HTMLButtonElement | null): void => {
+      itemRefs.current[index] = el
+    }
+
   const handleRowClick = (e: React.MouseEvent, goal: Task, idx: number): void => {
     e.stopPropagation()
     if (onToggleGoalId && (isMultiSelecting || e.shiftKey)) {
@@ -185,9 +191,7 @@ export function PromptTaskSelector({
 
         <div className="mt-2 grid grid-cols-2 gap-1.5 px-0.5">
           <button
-            ref={(el) => {
-              itemRefs.current[otherIndex] = el
-            }}
+            ref={assignItemRef(otherIndex)}
             type="button"
             tabIndex={-1}
             onClick={(e) => {
@@ -205,9 +209,7 @@ export function PromptTaskSelector({
             <span className="flex-1 text-left">Something else</span>
           </button>
           <button
-            ref={(el) => {
-              itemRefs.current[breakIndex] = el
-            }}
+            ref={assignItemRef(breakIndex)}
             type="button"
             tabIndex={-1}
             onClick={(e) => {

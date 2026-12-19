@@ -54,7 +54,6 @@ export function useSessionInProgressSync({
   const isSyncingInProgressRef = useRef(false)
   const hasPendingSyncRef = useRef(false)
   const latestAvailableGoalsRef = useRef(availableGoals)
-  latestAvailableGoalsRef.current = availableGoals
   const previousGoalsMapRef = useRef<Map<string, Task['status']>>(new Map())
   const hasInitializedGoalsRef = useRef(false)
 

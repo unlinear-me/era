@@ -63,7 +63,6 @@ export function useAppDataOrchestrator({
   >({})
 
   const tabRef = useRef(tab)
-  tabRef.current = tab
   useEffect(() => {
     tabRef.current = tab
   }, [tab])
@@ -100,8 +99,8 @@ export function useAppDataOrchestrator({
     }
   }, [])
 
-  const loadTodayAttempt = useCallback(
-    async (attempt: number): Promise<void> => {
+  const loadTodayData = useCallback(async (): Promise<void> => {
+    for (let attempt = 1; attempt <= MAX_LOAD_ATTEMPTS; attempt++) {
       const request = ++todayRequestRef.current
       const edits = goalEditsRef.current
       try {
@@ -118,8 +117,7 @@ export function useAppDataOrchestrator({
         // Read before a change made meanwhile, which it would take back. Each change is saved and
         // then announced, which loads again, so giving up after a few tries loses nothing.
         if (edits !== goalEditsRef.current) {
-          if (attempt < MAX_LOAD_ATTEMPTS) await loadTodayAttempt(attempt + 1)
-          return
+          continue
         }
         if (goalsData && goalsData.length > 0) {
           syncGroupColorsFromGoals(goalsData)
@@ -133,13 +131,13 @@ export function useAppDataOrchestrator({
           setPersistedLoggedMinutesMap(loggedMinutesMap)
         }
         if (selectedDayDateRef.current === today) setSelectedDayReview(reviewData)
+        return
       } catch (err) {
         console.error('Failed to load today data:', err)
+        return
       }
-    },
-    [getTodayStr, selectedDayDateRef]
-  )
-  const loadTodayData = useCallback(() => loadTodayAttempt(1), [loadTodayAttempt])
+    }
+  }, [getTodayStr, selectedDayDateRef])
 
   const loadReview = useCallback(async () => {
     await Promise.all([loadHeatmap(), loadDayReview(selectedDayDateRef.current)])

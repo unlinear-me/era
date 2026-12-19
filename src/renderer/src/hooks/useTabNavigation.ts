@@ -41,9 +41,13 @@ export function useTabNavigation({
   }, [])
 
   // Ensure visitedTabs is synchronized on all programmatic, shortcut, or IPC tab transitions
-  useEffect(() => {
-    setVisitedTabs((prev) => (prev.has(tab) ? prev : new Set(prev).add(tab)))
-  }, [tab])
+  const [prevTab, setPrevTab] = useState(tab)
+  if (tab !== prevTab) {
+    setPrevTab(tab)
+    if (!visitedTabs.has(tab)) {
+      setVisitedTabs((prev) => (prev.has(tab) ? prev : new Set(prev).add(tab)))
+    }
+  }
 
   // Single unified effect that notifies onTabChange whenever the active tab changes (skipping initial mount)
   const isFirstMountRef = useRef(true)

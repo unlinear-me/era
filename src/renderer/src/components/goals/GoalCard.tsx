@@ -45,8 +45,7 @@ const GoalCardInner: React.FC<GoalCardProps> = ({ goal, col }) => {
   const onContextMenu = (g: Task, x: number, y: number): void =>
     ctx.setContextMenu({ goal: g, x, y })
 
-  const longPressTriggeredRef = ctx.longPressTriggeredRef
-  const didDragOccurRef = ctx.didDragOccurRef
+  const shouldIgnoreCardClick = ctx.shouldIgnoreCardClick
 
   const drag = ctx.drag
   const isDragging = Boolean(
@@ -148,12 +147,7 @@ const GoalCardInner: React.FC<GoalCardProps> = ({ goal, col }) => {
       onDragStart={(e) => e.preventDefault()}
       onClick={(e) => {
         onSetActiveGoalId(goal.id)
-        if (longPressTriggeredRef?.current) {
-          e.preventDefault()
-          e.stopPropagation()
-          return
-        }
-        if (didDragOccurRef?.current) {
+        if (shouldIgnoreCardClick?.()) {
           e.preventDefault()
           e.stopPropagation()
           return

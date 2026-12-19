@@ -1,4 +1,4 @@
-import { useState, useMemo, useCallback, useEffect, useRef } from 'react'
+import { useState, useMemo, useCallback, useEffect, useLayoutEffect, useRef } from 'react'
 import { type AppSettings } from '@shared/types/settings'
 import { type Task, DEFAULT_SORT_ORDER } from '@shared/types/task'
 import { type SyncTarget } from '@shared/types/sync'
@@ -124,7 +124,9 @@ export function useGoalsOrganize(
 
   // Saved outside the state updater, which React may run more than once
   const collapsedColsRef = useRef(collapsedCols)
-  collapsedColsRef.current = collapsedCols
+  useLayoutEffect(() => {
+    collapsedColsRef.current = collapsedCols
+  }, [collapsedCols])
   const updateCollapsedCols = useCallback<UseGoalsOrganizeReturn['updateCollapsedCols']>(
     (change) => {
       const prev = collapsedColsRef.current
@@ -246,16 +248,14 @@ export function useGoalsOrganize(
     }
   }, [dailyGoals, existingGroups, rawGroupCounts])
 
-  useEffect(() => {
-    if (selectedGroupFilter !== 'all' && selectedGroupFilter !== '__untagged__') {
-      const exists = existingGroups.some(
-        (g) => g.tag.toLowerCase() === selectedGroupFilter.toLowerCase()
-      )
-      if (!exists) {
-        setSelectedGroupFilter('all')
-      }
+  if (selectedGroupFilter !== 'all' && selectedGroupFilter !== '__untagged__') {
+    const exists = existingGroups.some(
+      (g) => g.tag.toLowerCase() === selectedGroupFilter.toLowerCase()
+    )
+    if (!exists) {
+      setSelectedGroupFilter('all')
     }
-  }, [existingGroups, selectedGroupFilter])
+  }
 
   const processedGoalsByColumn = useMemo(() => {
     const map: Record<ColumnId, Task[]> = {

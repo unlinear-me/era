@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo, useCallback, useRef } from 'react'
+import { useState, useEffect, useLayoutEffect, useMemo, useCallback, useRef } from 'react'
 import { type DayReviewData } from '@shared/types/log'
 import { shiftDate } from '@shared/date'
 import { type AppSettings } from '@shared/types/settings'
@@ -44,10 +44,11 @@ export function useWeeklyInsights(todayDateStr: string, isActive: boolean): Week
   }, [todayDateStr])
 
   const weekDatesRef = useRef<string[]>(weekDates)
-  weekDatesRef.current = weekDates
-
   const reviewsRef = useRef<(DayReviewData | null)[]>(reviews)
-  reviewsRef.current = reviews
+  useLayoutEffect(() => {
+    weekDatesRef.current = weekDates
+    reviewsRef.current = reviews
+  }, [weekDates, reviews])
 
   const fetchWeekData = useCallback(
     async (showLoading = true) => {
@@ -110,7 +111,10 @@ export function useWeeklyInsights(todayDateStr: string, isActive: boolean): Week
   )
 
   useEffect(() => {
-    fetchWeekData(true)
+    const timer = window.setTimeout(() => {
+      void fetchWeekData(true)
+    }, 0)
+    return () => window.clearTimeout(timer)
   }, [fetchWeekData])
 
   useEffect(() => {
