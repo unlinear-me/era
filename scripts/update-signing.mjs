@@ -9,8 +9,8 @@
 // Packaging signs release files by itself (sign-artifacts.mjs). sign does it by hand: it writes
 // <file>.sig next to each file; upload those to the GitHub release too.
 import { createHash, createPrivateKey, generateKeyPairSync, sign } from 'node:crypto'
-import { createReadStream, readFileSync, writeFileSync } from 'node:fs'
-import { basename } from 'node:path'
+import { createReadStream, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { basename, dirname } from 'node:path'
 import { pathToFileURL } from 'node:url'
 
 async function sha512(file) {
@@ -30,6 +30,7 @@ export async function signFile(key, version, file) {
 async function run([command, keyPath, ...rest]) {
   if (command === 'keygen' && keyPath) {
     const { publicKey, privateKey } = generateKeyPairSync('ed25519')
+    mkdirSync(dirname(keyPath), { recursive: true, mode: 0o700 })
     // 'wx' refuses to overwrite an existing key
     writeFileSync(keyPath, privateKey.export({ type: 'pkcs8', format: 'pem' }), {
       flag: 'wx',
