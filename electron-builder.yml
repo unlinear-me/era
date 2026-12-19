@@ -37,6 +37,8 @@ win:
   target:
     - nsis
   icon: build/icon.ico
+  # Windows builds are unsigned; era verifies updates via Ed25519 .sig files, not electron-updater
+  verifyUpdateCodeSignature: false
 nsis:
   oneClick: false
   allowToChangeInstallationDirectory: true
