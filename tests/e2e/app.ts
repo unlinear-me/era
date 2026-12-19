@@ -110,15 +110,52 @@ export class EraApp {
 
   /** Starts the app a second time and returns the exit code of that attempt. */
   public launchAgain(): Promise<number | null> {
-    const child = spawn(electronPath as unknown as string, ['--mute-audio', GUARD], {
+    // Match Playwright's _electron.launch() behavior on Linux runners (Ubuntu AppArmor restricts userns)
+    const args =
+      process.platform === 'linux'
+        ? ['--no-sandbox', '--mute-audio', GUARD]
+        : ['--mute-audio', GUARD]
+    const child = spawn(electronPath as unknown as string, args, {
       env: env({ ERA_E2E_USER_DATA: this.userData })
     })
-    return new Promise((resolve) => child.once('exit', resolve))
+    let stderr = ''
+    child.stderr?.on('data', (chunk) => {
+      stderr += chunk.toString()
+    })
+    return new Promise((resolve) =>
+      child.once('exit', (code, signal) => {
+        if (code !== 0) {
+          console.error(`launchAgain exited with code=${code} signal=${signal}\n${stderr}`)
+        }
+        resolve(code)
+      })
+    )
   }
 
   private watch(page: Page): void {
     page.on('pageerror', (error) => this.errors.push(`${page.url()}: ${error.message}`))
   }
+}
+
+async function closeWithTimeout(app: ElectronApplication, timeoutMs = 10_000): Promise<void> {
+  const proc = app.process()
+  const closePromise = app.close().catch(() => undefined)
+  let timer: NodeJS.Timeout | undefined
+  const timedOut = await Promise.race([
+    closePromise.then(() => false),
+    new Promise<boolean>((resolve) => {
+      timer = setTimeout(() => resolve(true), timeoutMs)
+    })
+  ])
+  if (timer) clearTimeout(timer)
+  if (!timedOut) return
+  console.warn(`era.app.close() exceeded ${timeoutMs}ms; sending SIGKILL to pid ${proc.pid}`)
+  try {
+    proc.kill('SIGKILL')
+  } catch {
+    // Process may have already exited.
+  }
+  await Promise.race([closePromise, new Promise<void>((resolve) => setTimeout(resolve, 2_000))])
 }
 
 export const test = base.extend<{ era: EraApp }>({
@@ -130,7 +167,7 @@ export const test = base.extend<{ era: EraApp }>({
       await era.open()
       await provide(era)
     } finally {
-      await era.app?.close().catch(() => undefined)
+      if (era.app) await closeWithTimeout(era.app)
       rmSync(userData, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 })
     }
     expect(era.errors).toEqual([])

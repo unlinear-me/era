@@ -10,6 +10,8 @@ publish:
   repo: era
 nativeModules:
   npmRebuild: false
+# era verifies updates via its own Ed25519 .sig files (scripts/sign-artifacts.mjs), not electron-updater manifests
+updateManifest: false
 afterAllArtifactBuild: scripts/sign-artifacts.mjs
 directories:
   output: dist
