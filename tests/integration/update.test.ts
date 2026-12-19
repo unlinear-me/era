@@ -49,12 +49,14 @@ function makeRelease(name = NAME): {
 let release: ReturnType<typeof makeRelease>
 let dir: string
 let spawned: string[][]
+let spawnedEnv: Array<NodeJS.ProcessEnv | undefined>
 let downloads: string[]
 
 beforeEach(() => {
   release = makeRelease()
   dir = tempDir()
   spawned = []
+  spawnedEnv = []
   downloads = []
 })
 
@@ -75,13 +77,14 @@ function makeService(overrides: Partial<UpdateServiceDependencies> = {}): {
     quitApp,
     prepareForExit,
     fetchFn: (async (input: string) => {
-      if (input.startsWith('https://api.github.com')) return Response.json(release)
+      if (new URL(input).origin === 'https://api.github.com') return Response.json(release)
       downloads.push(input)
       const content = release.content[input.split('/').pop()!]
       return new Response(typeof content === 'string' ? content : new Uint8Array(content))
     }) as typeof fetch,
-    spawnProcess: ((command: string, args: string[]) => {
+    spawnProcess: ((command: string, args: string[], options?: { env?: NodeJS.ProcessEnv }) => {
       spawned.push([command, ...args])
+      spawnedEnv.push(options?.env)
       const child = Object.assign(new EventEmitter(), { unref: () => undefined })
       setImmediate(() => child.emit('spawn'))
       return child
@@ -286,8 +289,13 @@ describe('installing', () => {
 
   describe('on a Mac, from a .zip', () => {
     const ZIP = 'era-1.1.0-mac.zip'
-    const unpacking = (command: string, args: string[]): EventEmitter => {
+    const unpacking = (
+      command: string,
+      args: string[],
+      options?: { env?: NodeJS.ProcessEnv }
+    ): EventEmitter => {
       spawned.push([command, ...args])
+      spawnedEnv.push(options?.env)
       // ditto unpacks into its last argument
       if (command === 'ditto') mkdirSync(join(args[3], 'era.app'), { recursive: true })
       const child = Object.assign(new EventEmitter(), { unref: () => undefined })
@@ -311,13 +319,13 @@ describe('installing', () => {
       const staged = join(dir, 'updates', 'staged')
       expect(spawned[0]).toEqual(['ditto', '-x', '-k', join(dir, 'updates', ZIP), staged])
       expect(spawned[1].slice(0, 2)).toEqual(['sh', '-c'])
-      expect(spawned[1].slice(3)).toEqual([
-        'sh',
-        join(staged, 'era.app'),
-        bundle,
-        String(process.pid),
-        staged
-      ])
+      expect(spawned[1]).toHaveLength(3)
+      expect(spawnedEnv[1]).toMatchObject({
+        ERA_UPDATE_PID: String(process.pid),
+        ERA_UPDATE_FILE: join(staged, 'era.app'),
+        ERA_UPDATE_TARGET: bundle,
+        ERA_UPDATE_STAGED: staged
+      })
       await expect.poll(() => quitApp.mock.calls.length).toBe(1)
     })
 

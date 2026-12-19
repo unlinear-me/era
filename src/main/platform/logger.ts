@@ -530,8 +530,17 @@ class AppLogger {
         this.flushTimer = null
       }
       this.writeQueue = []
-      if (fs.existsSync(this.logFilePath)) {
-        fs.writeFileSync(this.logFilePath, '', 'utf8')
+      try {
+        const fd = fs.openSync(this.logFilePath, 'r+')
+        try {
+          fs.ftruncateSync(fd, 0)
+        } finally {
+          fs.closeSync(fd)
+        }
+      } catch (err) {
+        if ((err as NodeJS.ErrnoException).code !== 'ENOENT') {
+          throw err
+        }
       }
       this.currentFileSize = 0
       this.writeSessionHeader()

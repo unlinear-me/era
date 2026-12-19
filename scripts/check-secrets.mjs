@@ -101,11 +101,22 @@ for (const relPath of files) {
   if (BINARY_EXTENSIONS.has(path.extname(normalized).toLowerCase())) continue
 
   const fullPath = path.join(rootDir, relPath)
-  if (!fs.existsSync(fullPath)) continue
-  const stat = fs.statSync(fullPath)
-  if (!stat.isFile() || stat.size > MAX_FILE_BYTES) continue
+  let fd
+  try {
+    fd = fs.openSync(fullPath, 'r')
+  } catch (err) {
+    if (err && (err.code === 'ENOENT' || err.code === 'EISDIR')) continue
+    throw err
+  }
 
-  const buffer = fs.readFileSync(fullPath)
+  let buffer
+  try {
+    const stat = fs.fstatSync(fd)
+    if (!stat.isFile() || stat.size > MAX_FILE_BYTES) continue
+    buffer = fs.readFileSync(fd)
+  } finally {
+    fs.closeSync(fd)
+  }
   if (buffer.includes(0)) continue
 
   scannedCount += 1
