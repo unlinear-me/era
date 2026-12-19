@@ -92,10 +92,15 @@ if (!gotTheLock) {
 
     app.on('web-contents-created', (_, contents) => {
       contents.on('will-navigate', (event, navigationUrl) => {
-        const isDevUrl =
-          is.dev &&
-          process.env['ELECTRON_RENDERER_URL'] &&
-          navigationUrl.startsWith(process.env['ELECTRON_RENDERER_URL'])
+        let isDevUrl = false
+        if (is.dev && process.env['ELECTRON_RENDERER_URL']) {
+          try {
+            isDevUrl =
+              new URL(navigationUrl).origin === new URL(process.env['ELECTRON_RENDERER_URL']).origin
+          } catch {
+            isDevUrl = false
+          }
+        }
         if (!isDevUrl) {
           event.preventDefault()
           try {
