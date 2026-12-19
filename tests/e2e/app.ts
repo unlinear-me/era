@@ -110,10 +110,26 @@ export class EraApp {
 
   /** Starts the app a second time and returns the exit code of that attempt. */
   public launchAgain(): Promise<number | null> {
-    const child = spawn(electronPath as unknown as string, ['--mute-audio', GUARD], {
+    // Match Playwright's _electron.launch() behavior on Linux runners (Ubuntu AppArmor restricts userns)
+    const args =
+      process.platform === 'linux'
+        ? ['--no-sandbox', '--mute-audio', GUARD]
+        : ['--mute-audio', GUARD]
+    const child = spawn(electronPath as unknown as string, args, {
       env: env({ ERA_E2E_USER_DATA: this.userData })
     })
-    return new Promise((resolve) => child.once('exit', resolve))
+    let stderr = ''
+    child.stderr?.on('data', (chunk) => {
+      stderr += chunk.toString()
+    })
+    return new Promise((resolve) =>
+      child.once('exit', (code, signal) => {
+        if (code !== 0) {
+          console.error(`launchAgain exited with code=${code} signal=${signal}\n${stderr}`)
+        }
+        resolve(code)
+      })
+    )
   }
 
   private watch(page: Page): void {
