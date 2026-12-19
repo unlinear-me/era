@@ -1,0 +1,20 @@
+# Security-sensitive paths requiring explicit owner review before merging.
+# Keep in sync with AGENTS.md and .github/pull_request_template.md.
+
+# IPC boundary, sender authority, and exposed preload surface
+/src/main/platform/ipcSecurity.ts @0xamitsinghbora
+/src/preload/index.ts @0xamitsinghbora
+/src/shared/ipcContract.ts @0xamitsinghbora
+
+# Window sandboxing and Content Security Policy
+/src/main/windows/ @0xamitsinghbora
+/src/renderer/*.html @0xamitsinghbora
+
+# Update signature verification, schema integrity, and OAuth callback server
+/src/main/services/updateVerification.ts @0xamitsinghbora
+/src/main/db/databaseSchema.ts @0xamitsinghbora
+/src/main/sync/driveOAuthServer.ts @0xamitsinghbora
+
+# CI/CD workflows and code ownership rules
+/.github/workflows/ @0xamitsinghbora
+/.github/CODEOWNERS @0xamitsinghbora

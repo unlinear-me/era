@@ -1,0 +1,209 @@
+# Builds, signs and publishes a release when a version tag is pushed:
+#
+#   npm version patch        # or minor / major / 1.2.0-beta.1; commits and tags v<version>
+#   git push --follow-tags
+#
+# A tag with a suffix (v1.2.0-beta.1) becomes a prerelease, which the in-app updater skips
+# (it reads /releases/latest).
+#
+# Repository secrets:
+#   UPDATE_SIGNING_KEY          PEM contents of the Ed25519 key from `update-signing.mjs keygen`
+#   UPDATE_PUBLIC_KEY           The public key that command printed
+#   GOOGLE_OAUTH_CLIENT_ID      Drive sync
+#   GOOGLE_OAUTH_CLIENT_SECRET  Drive sync
+#   CSC_LINK, CSC_KEY_PASSWORD  Optional: macOS signing certificate (base64 .p12) and password
+# Repository variables (optional):
+#   GOOGLE_OAUTH_REDIRECT_URI, SUPPORT_EMAIL
+# GitHub Environments (recommended):
+#   release                     Configure required reviewers to approve publishing drafts.
+
+name: Release
+
+on:
+  push:
+    tags: ['v*.*.*']
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  NODE_VERSION: 22
+
+jobs:
+  prepare:
+    name: Create draft release
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check the tag matches package.json
+        id: version
+        run: |
+          version=$(node -p "require('./package.json').version")
+          if [ "v$version" != "$GITHUB_REF_NAME" ]; then
+            echo "::error::Tag $GITHUB_REF_NAME does not match package.json version $version"
+            exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+      - name: Check the signing secrets are set
+        env:
+          UPDATE_SIGNING_KEY: ${{ secrets.UPDATE_SIGNING_KEY }}
+          UPDATE_PUBLIC_KEY: ${{ secrets.UPDATE_PUBLIC_KEY }}
+        run: |
+          if [ -z "$UPDATE_SIGNING_KEY" ] || [ -z "$UPDATE_PUBLIC_KEY" ]; then
+            echo "::error::Set the UPDATE_SIGNING_KEY and UPDATE_PUBLIC_KEY repository secrets."
+            exit 1
+          fi
+
+      - name: Create the draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          if gh release view "$GITHUB_REF_NAME" --json isDraft --jq .isDraft 2>/dev/null | grep -q false; then
+            echo "::error::Release $GITHUB_REF_NAME is already published."
+            exit 1
+          fi
+          if ! gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            flags=()
+            case "$VERSION" in *-*) flags+=(--prerelease) ;; esac
+            gh release create "$GITHUB_REF_NAME" --draft --verify-tag --generate-notes \
+              --title "era $VERSION" "${flags[@]}"
+          fi
+
+  test:
+    name: Tests (${{ matrix.os }})
+    needs: prepare
+    strategy:
+      matrix:
+        os: [windows-latest, ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+
+  build:
+    name: Build (${{ matrix.os }})
+    needs: [prepare, test]
+    strategy:
+      fail-fast: true
+      matrix:
+        include:
+          - os: windows-latest
+            target: --win
+          - os: macos-latest
+            target: --mac
+          - os: ubuntu-latest
+            target: --linux
+    runs-on: ${{ matrix.os }}
+    permissions:
+      contents: write
+    env:
+      # Read by electron.vite.config.ts (baked into the app) and scripts/sign-artifacts.mjs
+      UPDATE_PUBLIC_KEY: ${{ secrets.UPDATE_PUBLIC_KEY }}
+      GOOGLE_OAUTH_CLIENT_ID: ${{ secrets.GOOGLE_OAUTH_CLIENT_ID }}
+      GOOGLE_OAUTH_CLIENT_SECRET: ${{ secrets.GOOGLE_OAUTH_CLIENT_SECRET }}
+      GOOGLE_OAUTH_REDIRECT_URI: ${{ vars.GOOGLE_OAUTH_REDIRECT_URI || 'era://oauth2callback' }}
+      SUPPORT_EMAIL: ${{ vars.SUPPORT_EMAIL }}
+      # electron-builder uploads to the draft created by `prepare`
+      GH_TOKEN: ${{ github.token }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+      - run: npm ci
+
+      - name: Write the update signing key
+        env:
+          KEY_PEM: ${{ secrets.UPDATE_SIGNING_KEY }}
+          KEY_PATH: ${{ runner.temp }}/update-signing.pem
+        run: |
+          node -e "
+            const fs = require('fs')
+            fs.writeFileSync(process.env.KEY_PATH, process.env.KEY_PEM.trim() + '\n', { mode: 0o600 })
+            fs.appendFileSync(process.env.GITHUB_ENV, 'UPDATE_SIGNING_KEY=' + process.env.KEY_PATH + '\n')
+          "
+
+      - run: npm run build
+
+      - name: Package, sign and upload
+        env:
+          # macOS code signing only when a certificate is configured; Windows and Linux stay unsigned
+          CSC_LINK: ${{ runner.os == 'macOS' && secrets.CSC_LINK || '' }}
+          CSC_KEY_PASSWORD: ${{ runner.os == 'macOS' && secrets.CSC_KEY_PASSWORD || '' }}
+          CSC_IDENTITY_AUTO_DISCOVERY: ${{ runner.os == 'macOS' && secrets.CSC_LINK != '' }}
+        run: |
+          # electron-builder resolves an empty CSC_LINK as a path (the working directory) and fails
+          if [ -z "$CSC_LINK" ]; then unset CSC_LINK CSC_KEY_PASSWORD; fi
+          npx electron-builder ${{ matrix.target }} --publish always
+
+      - name: Remove the signing key
+        if: always()
+        shell: bash
+        run: rm -f "$UPDATE_SIGNING_KEY"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: era-${{ matrix.os }}
+          path: |
+            dist/*.exe
+            dist/*.dmg
+            dist/*.zip
+            dist/*.AppImage
+            dist/*.deb
+            dist/*.sig
+          if-no-files-found: error
+          retention-days: 14
+
+  publish:
+    name: Publish release
+    needs: [prepare, build]
+    runs-on: ubuntu-latest
+    environment: release
+    permissions:
+      contents: write
+    steps:
+      - name: Check every installer has a signature
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          assets=$(gh release view "$GITHUB_REF_NAME" --json assets --jq '.assets[].name')
+          echo "$assets"
+          missing=0
+          for platform in '\.exe$' '\.dmg$' '\.AppImage$'; do
+            if ! echo "$assets" | grep -q "$platform"; then
+              echo "::error::No $platform installer was uploaded."; missing=1
+            fi
+          done
+          for file in $(echo "$assets" | grep -E '\.(exe|dmg|zip|AppImage|deb)$'); do
+            if ! echo "$assets" | grep -qx "$file.sig"; then
+              echo "::error::$file has no signature."; missing=1
+            fi
+          done
+          exit $missing
+
+      - name: Publish the draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: gh release edit "$GITHUB_REF_NAME" --draft=false

@@ -1,0 +1,72 @@
+appId: me.unlinear.era
+productName: era
+protocols:
+  - name: era Deep Link
+    schemes:
+      - era
+publish:
+  provider: github
+  owner: unlinear-me
+  repo: era
+nativeModules:
+  npmRebuild: false
+afterAllArtifactBuild: scripts/sign-artifacts.mjs
+directories:
+  output: dist
+  buildResources: build
+asar:
+  unpack:
+    - '**/*.node'
+    - 'node_modules/better-sqlite3'
+fileOptions:
+  files:
+    - from: out
+      to: out
+      filter:
+        - '**/*'
+    - package.json
+    - node_modules/better-sqlite3/**/*
+    - node_modules/bindings/**/*
+    - node_modules/file-uri-to-path/**/*
+    # Full-screen detection for the widget (Windows); koffi loads its binary from @koromix
+    - node_modules/koffi/**/*
+    - node_modules/@koromix/**/*
+win:
+  target:
+    - nsis
+  icon: build/icon.ico
+nsis:
+  oneClick: false
+  allowToChangeInstallationDirectory: true
+  perMachine: false
+  createDesktopShortcut: always
+  createStartMenuShortcut: true
+  shortcutName: era
+  uninstallDisplayName: era
+  deleteAppDataOnUninstall: false
+  runAfterFinish: true
+  installerIcon: build/icon.ico
+  uninstallerIcon: build/icon.ico
+  include: build/installer.nsh
+  artifactName: ${productName}-Setup-${version}.${ext}
+portable:
+  artifactName: ${productName}-Portable-${version}.${ext}
+mac:
+  target:
+    - dmg
+    - zip
+  icon: build/icon.icns
+  category: public.app-category.productivity
+  artifactName: ${productName}-${version}.${ext}
+  sign:
+    entitlements: build/entitlements.mac.plist
+    entitlementsInherit: build/entitlements.mac.inherit.plist
+linux:
+  target:
+    - AppImage
+    - deb
+  category: Utility
+  # .deb packages require one; package.json's author has no email
+  maintainer: unlinear-me <support@unlinear.me>
+  icon: build/icon.png
+  artifactName: ${productName}-${version}.${ext}
