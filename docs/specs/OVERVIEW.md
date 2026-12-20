@@ -12,7 +12,11 @@ Quick index of active and planned product specifications. Start from [TEMPLATE.m
 
 ## Active & Planned
 
-| ID  | Kind | Priority | Status | Title | Depends On | Details |
-| --- | ---- | -------- | ------ | ----- | ---------- | ------- |
-
-_No active specs._
+| ID       | Kind    | Priority | Status     | Title                                                 | Depends On             | Details                    |
+| -------- | ------- | -------- | ---------- | ----------------------------------------------------- | ---------------------- | -------------------------- |
+| SPEC-001 | Feature | `P0`     | `APPROVED` | Recall schedule that keeps going and reacts to misses | _None_                 | [SPEC-001.md](SPEC-001.md) |
+| SPEC-002 | Feature | `P1`     | `APPROVED` | Recall question at check-in                           | _None_                 | [SPEC-002.md](SPEC-002.md) |
+| SPEC-003 | Feature | `P1`     | `APPROVED` | MAD link (shared learning folder)                     | `SPEC-001`             | [SPEC-003.md](SPEC-003.md) |
+| SPEC-004 | Feature | `P2`     | `APPROVED` | Delayed recall comparison                             | `SPEC-001`, `SPEC-003` | [SPEC-004.md](SPEC-004.md) |
+| SPEC-005 | Feature | `P2`     | `APPROVED` | Import from MAD (paste box for web users)             | `SPEC-001`, `SPEC-003` | [SPEC-005.md](SPEC-005.md) |
+| SPEC-006 | Feature | `P1`     | `APPROVED` | Next lessons, quick fixes and proof of learning       | `SPEC-001`, `SPEC-003` | [SPEC-006.md](SPEC-006.md) |
