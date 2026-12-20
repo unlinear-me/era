@@ -4,6 +4,7 @@ import { SettingsRepository } from '../../src/main/repositories/SettingsReposito
 import type { DataManager } from '../../src/main/db/dataManager'
 import { openData } from '../support/device'
 import { wasAsleep } from '../../src/main/platform/sleepWitness'
+import { getPauseClockStart } from '@shared/sessionWork'
 import { HOUR, MIN, at, makeSession } from '../support/factories'
 
 // Every long gap is sleep unless a test has the witness see a busy main process instead
@@ -174,6 +175,31 @@ describe('reopening the app', () => {
     })
     vi.advanceTimersByTime(5 * MIN)
     expect(reopened.getState().secondsRemaining).toBe(35 * 60)
+  })
+
+  it('the pause clock leaves out the time the app was closed', () => {
+    const data = openData()
+    const service = open(data)
+    service.updateTimer(makeSession())
+    vi.advanceTimersByTime(10 * MIN)
+
+    // Closed while running: the pause shows as beginning now
+    const reopened = restart(data, service, 15 * HOUR)
+    expect(getPauseClockStart(reopened.getState())).toBe(Date.now())
+
+    // Closed again during that pause: only the time it was open counts
+    vi.advanceTimersByTime(3 * MIN)
+    const again = restart(data, reopened, 2 * HOUR)
+    expect(getPauseClockStart(again.getState())).toBe(Date.now() - 3 * MIN)
+
+    // The window reports the same pause without knowing about it
+    const reported = { ...again.getState(), pauseClosedMs: undefined }
+    again.updateTimer(reported)
+    expect(getPauseClockStart(again.getState())).toBe(Date.now() - 3 * MIN)
+
+    // A new pause starts from scratch
+    again.updateTimer({ ...reported, pauseStartEpoch: Date.now() })
+    expect(getPauseClockStart(again.getState())).toBe(Date.now())
   })
 
   it('a restored session that is ended does not come back', () => {

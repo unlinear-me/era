@@ -47,6 +47,7 @@ export class SessionService {
   private sessionStartEpoch = 0
   private afkBreakStartEpoch = 0
   private pauseStartEpoch = 0
+  private pauseClosedMs = 0
   private accumulatedPausedMs = 0
   private roundingCarrySeconds = 0
   private goalId?: string
@@ -92,6 +93,7 @@ export class SessionService {
         this.accumulatedPausedMs = persisted.accumulatedPausedMs || 0
         this.roundingCarrySeconds = persisted.roundingCarrySeconds || 0
         this.pauseStartEpoch = persisted.pauseStartEpoch || 0
+        this.pauseClosedMs = persisted.pauseClosedMs || 0
 
         if (persisted.startedAt) {
           this.sessionStartEpoch = new Date(persisted.startedAt).getTime()
@@ -102,13 +104,14 @@ export class SessionService {
 
         // Time while the app was closed is not focus time
         const closedMs = persisted.savedAt ? Math.max(0, Date.now() - persisted.savedAt) : 0
-        if (closedMs > 0 && !this.paused) {
-          if (closedMs < APP_RESTART_GRACE_MS) {
-            this.accumulatedPausedMs += closedMs
-          } else {
-            this.paused = true
-            this.pauseStartEpoch = persisted.savedAt!
-          }
+        if (this.paused) {
+          this.pauseClosedMs += closedMs
+        } else if (closedMs >= APP_RESTART_GRACE_MS) {
+          this.paused = true
+          this.pauseStartEpoch = persisted.savedAt!
+          this.pauseClosedMs = closedMs
+        } else {
+          this.accumulatedPausedMs += closedMs
         }
 
         this.computeTick()
@@ -144,6 +147,7 @@ export class SessionService {
       accumulatedPausedMs: this.accumulatedPausedMs,
       roundingCarrySeconds: this.roundingCarrySeconds || undefined,
       pauseStartEpoch: this.pauseStartEpoch || undefined,
+      pauseClosedMs: this.pauseClosedMs || undefined,
       emptyInProgressStartEpoch: this.emptyInProgressStartEpoch || undefined,
       afkBreakStartEpoch: this.afkBreakStartEpoch || undefined
     }
@@ -181,7 +185,10 @@ export class SessionService {
       isSameSession ? this.accumulatedPausedMs : 0
     )
     this.roundingCarrySeconds = payload.roundingCarrySeconds || 0
-    this.pauseStartEpoch = payload.pauseStartEpoch || 0
+    const pauseStartEpoch = payload.pauseStartEpoch || 0
+    // The window does not report it, so it is kept for as long as the same pause goes on
+    if (pauseStartEpoch !== this.pauseStartEpoch) this.pauseClosedMs = 0
+    this.pauseStartEpoch = pauseStartEpoch
 
     if (payload.startedAt) {
       this.sessionStartEpoch = new Date(payload.startedAt).getTime()
@@ -266,6 +273,7 @@ export class SessionService {
     this.secondsRemaining = 0
     this.sessionStartEpoch = 0
     this.pauseStartEpoch = 0
+    this.pauseClosedMs = 0
     this.accumulatedPausedMs = 0
     this.roundingCarrySeconds = 0
     this.goalId = undefined

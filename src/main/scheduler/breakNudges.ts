@@ -1,5 +1,6 @@
 import { type BrowserWindow } from 'electron'
 import { type BreakNudgePayload, type SessionTimerPayload } from '@shared/types/session'
+import { getPauseClockStart } from '@shared/sessionWork'
 import { IpcChannels } from '@shared/types/ipc'
 import { showNativeNotification } from '../platform/notifications'
 import { isOtherAppFullScreen } from '../windows/fullScreenDetector'
@@ -27,7 +28,7 @@ export class BreakNudgeTracker {
           payload.afkBreakStartEpoch && payload.afkBreakStartEpoch > 0
             ? payload.afkBreakStartEpoch
             : payload.isPaused && payload.pauseStartEpoch
-              ? payload.pauseStartEpoch
+              ? getPauseClockStart(payload)
               : payload.emptyInProgressStartEpoch && payload.emptyInProgressStartEpoch > 0
                 ? payload.emptyInProgressStartEpoch
                 : now

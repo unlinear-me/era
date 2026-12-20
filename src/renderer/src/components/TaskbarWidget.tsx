@@ -5,6 +5,7 @@ import { type ReminderStatus, type SessionTimerPayload } from '@shared/types/ses
 import { type SyncTarget } from '@shared/types/sync'
 import { localDateStr } from '@shared/date'
 import { focusMinutesOf } from '@shared/logMinutes'
+import { getPauseClockStart } from '@shared/sessionWork'
 import { cn } from '../lib/utils'
 import { useWidgetDrag } from './widget/useWidgetDrag'
 import { deriveWidgetDisplay } from './widget/widgetDisplay'
@@ -162,7 +163,7 @@ export function TaskbarWidget(): React.JSX.Element {
         setPauseSeconds(0)
       } else if (curSession.isPaused) {
         setDisplaySeconds(curSession.secondsRemaining)
-        const pauseStart = curSession.pauseStartEpoch ?? 0
+        const pauseStart = getPauseClockStart(curSession)
         setPauseSeconds(
           pauseStart > 0 ? Math.max(0, Math.floor((Date.now() - pauseStart) / 1000)) : 0
         )

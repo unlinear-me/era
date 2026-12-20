@@ -268,6 +268,16 @@ describe('long-break reminders', () => {
     expect(flash).not.toHaveBeenCalled()
   })
 
+  it('do not count the time the app was closed during a pause', () => {
+    const { scheduler } = withWindow()
+    const closed = 15 * HOUR
+    scheduler.updateFocusSession(
+      makeSession({ isPaused: true, pauseStartEpoch: start - closed, pauseClosedMs: closed })
+    )
+    vi.advanceTimersByTime(30 * MIN)
+    expect(reminders()).toBe(0)
+  })
+
   it('come one at a time, never in a burst', () => {
     const { scheduler } = withWindow()
     // Already long on break when the app hears of it

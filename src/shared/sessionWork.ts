@@ -34,6 +34,15 @@ export function getCheckInStart(status: ReminderStatus | null, askedMs: number):
   return askedMs - startMs > maxMs ? null : startMs
 }
 
+/**
+ * Where a clock showing how long the session is paused counts from, or 0 when it is not paused.
+ * Time the app was closed is left out: nobody is on a break from an app that is not running.
+ */
+export function getPauseClockStart(session: SessionTimerPayload): number {
+  if (!session.isPaused || !session.pauseStartEpoch) return 0
+  return session.pauseStartEpoch + (session.pauseClosedMs ?? 0)
+}
+
 /** What was worked in a focus session that is paused before its timer ran out, or null. */
 export function getPausedSessionWork(
   session: SessionTimerPayload | null | undefined
