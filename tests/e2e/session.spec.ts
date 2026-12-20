@@ -334,6 +334,24 @@ test('the widget shows the session and can pause it', async ({ era }) => {
   await expect(status(era, 'Paused')).toBeVisible()
 })
 
+test('the widget does not count the time the app was closed as a pause', async ({ era }) => {
+  await start(era, 'Write report.md')
+  await era.close()
+  // As if it was closed 15 hours ago
+  const closedMs = 15 * 60 * 60_000
+  era.runSql(
+    `UPDATE sync_state SET value = json_set(value,
+      '$.savedAt', json_extract(value, '$.savedAt') - ${closedMs},
+      '$.startedAt', strftime('%Y-%m-%dT%H:%M:%fZ', json_extract(value, '$.startedAt'), '-15 hours'))
+    WHERE key = 'active_session'`
+  )
+  await era.open()
+  await expect(status(era, 'Paused')).toBeVisible()
+  const widget = await era.window('widget.html')
+  await expect(widget.getByRole('button', { name: 'Resume Focus' })).toBeVisible()
+  await expect(widget.getByText(/^0?0:\d\d$/)).toBeVisible()
+})
+
 test('a session restored with no task in progress stays in the widget and pauses from it', async ({
   era
 }) => {

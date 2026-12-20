@@ -43,6 +43,8 @@ export type SessionTimerPayload = {
   startedAt?: string
   accumulatedPausedMs?: number
   pauseStartEpoch?: number
+  /** How much of the current pause the app was closed for; only the main process sets it. */
+  pauseClosedMs?: number
   sessionNote?: string
   emptyInProgressStartEpoch?: number
   afkBreakStartEpoch?: number
