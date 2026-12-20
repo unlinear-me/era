@@ -23,6 +23,7 @@ They can still copy and paste. MAD's web prompt prints a block when the learner 
   - Reading the clipboard without being asked, browser extensions, or signing in to chat services.
   - Importing ordinary chat text, or calling an AI to make sense of it.
   - Importing files. One paste box is enough.
+  - Next lessons, missions and do-it questions ([SPEC-006](SPEC-006.md)). MAD's web prompt has no room for them.
 
 ## 3. Functional Requirements
 
@@ -33,7 +34,7 @@ They can still copy and paste. MAD's web prompt prints a block when the learner 
 - **FR-5 (Same topic)**: A block joins an existing MAD topic with the same slug, whether that topic came from a folder or an earlier paste. A concept's box and due date count only the first time era sees it. A removed concept comes back, because pasting is a clear request.
 - **FR-6 (Repeats)**: Pasting the same block twice adds nothing, and the preview says `Already imported`. The same is true for single lines that a chat prints again in a later block.
 - **FR-7 (Bad lines)**: Lines era can't use are listed in the preview with a reason, and the rest can still be imported. Without a valid first line, era explains how to get a block: `In your MAD chat, type "save for era"`.
-- **FR-8 (Copy for MAD)**: MAD topics have a **Copy for MAD** button, also shown on their fix task. It copies the topic's current concepts and up to 5 recent misses, ready to paste into a web chat.
+- **FR-8 (Copy for MAD)**: MAD topics have a **Copy for MAD** button, also shown on their fix task. It copies the topic's current concepts, up to 5 recent misses, and a request for new questions where every question has been asked, ready to paste into a web chat.
 - **FR-9 (Fix task wording)**: For a topic that has only ever been pasted, the fix task's note says to use **Copy for MAD** instead of `/mad learn <topic-slug>`.
 
 ## 4. Non-Functional Requirements & Constraints
@@ -61,7 +62,7 @@ MAD v1 | sql-analytics | SQL Joins for Analytics | 2026-12-20
 | ID | Concept | Uses | State | Box | Next Review | Gap |
 | --- | --- | --- | --- | --- | --- | --- |
 | C4 | LEFT JOIN | C1, C2 | Exposed | 1 | 2026-12-21 | — |
-Q | C4 | A customer has no orders. What does LEFT JOIN return for them? | One row, with NULL in the order columns.
+Q | C4 | A customer has no orders. What does LEFT JOIN return for them? | One row, with NULL in the order columns. | LEFT JOIN never drops a left row.
 R | C2 | miss | = NULL
 ```
 
@@ -69,7 +70,7 @@ R | C2 | miss | = NULL
 | ------------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
 | `MAD v1 \| slug \| title \| date`           | The topic and the study date. Must come first                                                                  |
 | Table row                                   | `concept`, with `box` and `due`. era takes the name up to the first `—`, without `**`. `Vault` counts as box 5 |
-| `Q \| concept \| question \| key`           | `question`                                                                                                     |
+| `Q \| concept \| question \| key \| why`    | `question`. The reason is optional                                                                             |
 | `R \| concept \| pass or miss \| own words` | `review`                                                                                                       |
 | `R \| concept \| fixed \| own words`        | `taught`                                                                                                       |
 
@@ -87,8 +88,11 @@ MAD v1 | sql-analytics | SQL Joins for Analytics | 2026-12-23
 | ID | Concept | Uses | State | Box | Next Review | Gap |
 | --- | --- | --- | --- | --- | --- | --- |
 | C4 | LEFT JOIN | — | Gap | 1 | 2026-12-24 | — |
-Miss | C4 | Why did customers with no orders vanish? | Key: the WHERE test drops NULLs | I wrote: only matches stay
+Miss | C4 | Why did customers with no orders vanish? | Key: the WHERE test drops NULLs | I wrote: only matches stay | sure
+Please write 1 new question each for: C2, C5
 ```
+
+`| sure` is added only when the learner was sure. The last line appears only when a concept has no unused question left. era ignores both lines if they are pasted back.
 
 `Uses` and `Gap` are `—`, because era doesn't store them. `State` is `Gap` after a miss, `Proven` after a pass on a later day, and `Exposed` otherwise.
 
@@ -118,6 +122,7 @@ Miss | C4 | Why did customers with no orders vanish? | Key: the WHERE test drops
 - [ ] **AC-7**: Copied text contains nothing from outside its topic.
 - [ ] **AC-8**: Pasting the copied text back into era changes no box, due date or review.
 - [ ] **AC-9**: A second block from the next day that repeats yesterday's `Q` and `R` lines adds only what is new.
+- [ ] **AC-10**: A `Q` line with and without a reason imports. Both make the same question.
 - **Unit tests** (`tests/unit/`): every line type, escaping, limits, record IDs and the copied text.
 - **Integration tests** (`tests/integration/`): import, repeat import, and a topic shared with a folder.
 - **E2E tests** (`tests/e2e/`, hidden by default): paste a block, import it and answer the recall.

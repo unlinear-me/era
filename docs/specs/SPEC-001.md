@@ -45,7 +45,7 @@ This spec is useful without MAD. [SPEC-003](SPEC-003.md) builds on it.
 **Schedule**
 
 - **FR-1 (Steps)**: Each item sits on one of five steps, with waits of 1, 4, 14, 45 and 180 days. Section 6 has the exact rules. The last step repeats, so an item is never finished.
-- **FR-2 (New item)**: Completing a learning task creates one item, first due the next day. Copies of the task carried to other days count as the same task. Completing a recall or fix task never creates an item.
+- **FR-2 (New item)**: Completing a learning task creates one item, first due the next day. Copies of the task carried to other days count as the same task. Completing a recall, fix, lesson or mission task never creates an item. [SPEC-006](SPEC-006.md) adds the last two.
 - **FR-3 (Reopening)**: Reopening the original task removes its item and the item's planned recall task, if nothing has been answered yet. Otherwise the item stays. Editing a completed task's title or note updates its item.
 
 **Recall tasks**
@@ -54,19 +54,19 @@ This spec is useful without MAD. [SPEC-003](SPEC-003.md) builds on it.
 - **FR-5 (Unfinished tasks)**: If an unfinished recall task for the topic is already on the board, from any day, era uses it and updates its title while it is still planned. If nothing in a planned task is due any more, era removes it.
 - **FR-6 (Deleting)**: Deleting a recall task skips its topic for today only.
 - **FR-7 (Stop asking)**: A recall task has a **Stop asking about this** action that pauses its topic, with **Undo** in the toast. Settings lists paused topics with a **Resume** button. A resumed topic keeps its steps.
-- **FR-8 (Daily limit)**: `Recall time per day` (default 15 minutes, from 5 to 60) caps how many items are asked across all topics. Lower steps go first, then the oldest due date. Items answered today count toward the cap. Items that don't fit stay due, and era never shows an overdue count.
-- **FR-9 (Vagueness dialog)**: Recall and fix tasks skip the vagueness check on every path that starts a task: drag, menu, bulk move, promote and reopen.
+- **FR-8 (Daily limit)**: `Recall time per day` (default 15 minutes, from 5 to 60) caps how many items are asked across all topics. The oldest due date goes first, then the lower step. Items answered today count toward the cap. Items that don't fit stay due, and era never shows an overdue count.
+- **FR-9 (Vagueness dialog)**: Recall, fix, lesson and mission tasks skip the vagueness check on every path that starts a task: drag, menu, bulk move, promote and reopen.
 
 **Recall screen**
 
 - **FR-10 (Opening)**: Starting a recall task starts its focus session as usual and opens the recall screen. A task that starts because of a sync doesn't open it. Closing the screen keeps the answers so far, and the card's **Continue recall** button reopens it.
-- **FR-11 (Answer first)**: era shows the question and takes a typed answer. The answer key appears only after the user submits or presses **I don't know**, which records a miss.
-- **FR-12 (Marking)**: The answer and the key appear together, with **Got it** and **Missed it** and the line `Got it means you had every main idea.` The last mark can be changed until the session ends.
+- **FR-11 (Answer first)**: era shows the question and takes a typed answer. **Sure** and **Not sure** take the place of a Submit button, and either one submits. **I don't know** records a miss. The answer key appears only after one of the three.
+- **FR-12 (Marking)**: The answer and the key appear together, with **Got it** and **Missed it** and the line `Got it means you had every main idea.` After a miss, era also shows the question's reason, labelled `Why`, if it has one. The last mark can be changed until the session ends.
 - **FR-13 (Items from learning tasks)**: The question is `From memory, what were the main ideas of "<title>"?` The key is the task's note, followed by the user's check-in notes for it, labelled `Your notes at the time`.
 - **FR-14 (No key)**: If there is no note at all, era says `You have no notes on this. Check your source, then mark yourself.` and offers one field to write down the main ideas. The text is saved as the item's note and becomes its key next time.
-- **FR-15 (Try again)**: A missed item comes back at the end of the same session until it is recalled once, at most two extra times. These tries are stored but never change the schedule.
+- **FR-15 (Try again)**: A missed item comes back at the end of the same session until it is recalled once, at most two extra times. These tries have one **Submit** button. They are stored but never change the schedule.
 - **FR-16 (Finishing)**: The task completes when every item has been marked and its extra tries are done. Marking the task done by hand records no reviews, and unanswered items are asked again the next day.
-- **FR-17 (Repeated misses)**: An item missed on two different days in a row is marked `needsFix`. SPEC-003 uses this; here the item is simply asked again the next day.
+- **FR-17 (Repeated misses)**: An item is marked `needsFix` after misses on two different days in a row, or after one miss marked **Sure**. SPEC-003 uses this; here the item is simply asked again the next day.
 
 ## 4. Non-Functional Requirements & Constraints
 
@@ -79,9 +79,9 @@ This spec is useful without MAD. [SPEC-003](SPEC-003.md) builds on it.
 ## 5. Security, Privacy & Data Integrity
 
 - **IPC sender authority**: `main` for every channel in this spec.
-- **Input validation**: IDs through `isValidId`; answers and notes up to 4,000 characters; `result` must be `pass` or `miss`; `seconds` must be finite and from 0 to 300. `AddGoal` and `UpdateGoal` ignore `recallTopicId` and `recallTaskKind` from the renderer: only the main process sets them.
+- **Input validation**: IDs through `isValidId`; answers and notes up to 4,000 characters; `result` must be `pass` or `miss`; `sure` must be `true`, `false` or left out; `seconds` must be finite and from 0 to 300. `AddGoal` and `UpdateGoal` ignore `recallTopicId` and `recallTaskKind` from the renderer: only the main process sets them.
 - **Data permanence / sync impact**: Reviews are append-only: the repository has no update method, and a changed mark is a new row. There is no delete trigger like `trg_logs_permanent`, because SPEC-003 lets the user remove imported learning data.
-- **Deleting all data** also clears the three new tables.
+- **Deleting all data** also clears the four new tables.
 - **Secrets / external network / filesystem**: None.
 
 ## 6. Design & Contracts (LLD)
@@ -89,8 +89,8 @@ This spec is useful without MAD. [SPEC-003](SPEC-003.md) builds on it.
 ### Schema (`src/main/db/databaseSchema.ts`)
 
 - Remove `learning_tracks`, and `daily_goals.learningTrackId` and `learningStage` with their index.
-- Add `daily_goals.recallTopicId TEXT` and `daily_goals.recallTaskKind TEXT CHECK(recallTaskKind IN ('recall', 'fix'))`, with an index on `recallTopicId`.
-- Add three tables. None has a foreign key, for the reason ADR-0001 gives for `logs.goalId`: sync can deliver rows in any order.
+- Add `daily_goals.recallTopicId TEXT` and `daily_goals.recallTaskKind TEXT CHECK(recallTaskKind IN ('recall', 'fix', 'lesson', 'mission'))`, with an index on `recallTopicId`.
+- Add four tables, including the columns and the `learning_offers` table that SPEC-003 and SPEC-006 fill, so the schema changes only once. None has a foreign key, for the reason ADR-0001 gives for `logs.goalId`: sync can deliver rows in any order.
 
 ```sql
 CREATE TABLE IF NOT EXISTS learning_items (
@@ -111,6 +111,7 @@ CREATE TABLE IF NOT EXISTS learning_items (
   dueDate TEXT NOT NULL,
   missStreak INTEGER NOT NULL DEFAULT 0,
   lastMissDay TEXT,
+  sureMiss INTEGER NOT NULL DEFAULT 0, -- 1 if the last counted direct review is a miss marked Sure
   createdAt TEXT NOT NULL,
   updatedAt TEXT NOT NULL,
   deletedAt TEXT
@@ -124,6 +125,9 @@ CREATE TABLE IF NOT EXISTS learning_questions (
   itemId TEXT NOT NULL,
   question TEXT NOT NULL,
   answerKey TEXT NOT NULL,
+  why TEXT,                     -- shown only after a miss
+  mode TEXT NOT NULL DEFAULT 'type' CHECK(mode IN ('type', 'do')),
+  seconds INTEGER,              -- timer length, only for 'do'
   flaggedAt TEXT,               -- the user marked the question as bad; never asked again
   createdAt TEXT NOT NULL,
   updatedAt TEXT NOT NULL
@@ -143,11 +147,31 @@ CREATE TABLE IF NOT EXISTS learning_reviews (
   regradeOf TEXT,
   said TEXT,                    -- the user's own words
   hints INTEGER,
+  sure INTEGER CHECK(sure IN (0, 1)), -- empty when era didn't ask
+  mode TEXT NOT NULL DEFAULT 'type' CHECK(mode IN ('type', 'do')),
   seconds REAL,
   source TEXT NOT NULL CHECK(source IN ('era', 'mad'))
 );
 CREATE INDEX IF NOT EXISTS idx_learning_reviews_item ON learning_reviews(itemId, at);
 CREATE INDEX IF NOT EXISTS idx_learning_reviews_day ON learning_reviews(day);
+
+CREATE TABLE IF NOT EXISTS learning_offers ( -- next lessons and missions, see SPEC-006
+  id TEXT PRIMARY KEY NOT NULL,
+  topicId TEXT NOT NULL,
+  kind TEXT NOT NULL CHECK(kind IN ('lesson', 'mission')),
+  title TEXT NOT NULL,
+  task TEXT,                    -- missions only
+  ask TEXT,                     -- missions only
+  minutes INTEGER,              -- lessons only
+  goalId TEXT,                  -- first task made from this offer
+  hiddenOn TEXT,                -- local day of "Not now"
+  report TEXT,
+  doneAt TEXT,
+  createdAt TEXT NOT NULL,
+  updatedAt TEXT NOT NULL,
+  deletedAt TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_learning_offers_topic ON learning_offers(topicId, kind);
 ```
 
 **Existing databases are wiped.** `CREATE TABLE IF NOT EXISTS` doesn't add columns, so this code can't use an older database. There is no upgrade code:
@@ -171,7 +195,7 @@ A pure function that replays an item's reviews, ordered by the moment in `at` an
 | `taught`          | Always                                                                                                             | `step = 1`, `due = day + 1`, miss streak reset                          |
 | `regrade`         | Points to an existing review                                                                                       | Replaces that review's result before the replay; the latest one wins    |
 
-`needsFix` means a miss streak of 2 or more.
+`needsFix` means a miss streak of 2 or more, or `sureMiss = 1`. A counted `direct` pass, `taught`, or a `regrade` that turns the miss into a pass clears `sureMiss`. `sure` never changes a step or due date, so pressing the wrong button gains nothing.
 
 ### Creating and matching recall tasks
 
@@ -181,14 +205,14 @@ A pure function that replays an item's reviews, ordered by the moment in `at` an
 - **Duplicates after a sync**: the rule that now removes duplicate revisions applies per topic and kind. Planned copies go to the trash, and started or completed tasks are never removed.
 - **Reopening a completed recall task** keeps its answers. The screen asks whatever is still due, or says `Nothing left to recall today`.
 - **Learning tasks completed again**: if the item exists, nothing changes. If it was removed by a reopen, it comes back with an `updatedAt` at least 61 seconds after its deletion, so the deletion doesn't win the next sync.
-- **Minutes**: 1 minute per item until 20 timed recalls exist, then the median of the last 50. Time is measured from showing the question to submitting, up to 5 minutes.
+- **Minutes**: 1 minute per item until 20 timed typed recalls exist, then the median of the last 50. Time is measured from showing the question to submitting, up to 5 minutes.
 
 ### Sync and backup
 
-- **`learning.json`** replaces `learning-tracks.json` and holds items and questions, merged by `updatedAt` with the existing deletion rules. Computed columns are left out.
+- **`learning.json`** replaces `learning-tracks.json` and holds items, questions and offers, merged by `updatedAt` with the existing deletion rules. Computed columns are left out.
 - **`reviews-YYYY-MM.json`** holds reviews by month, through the existing `syncDatedEntity`. One file for everything would be downloaded and uploaded again after every answer, and it would grow forever.
-- Order: items and questions, then goals, then reviews. Afterwards era recomputes every item whose reviews changed, so two devices can't disagree.
-- Reviews and questions of a deleted item are dropped when merging.
+- Order: items, questions and offers, then goals, then reviews. Afterwards era recomputes every item whose reviews changed, so two devices can't disagree.
+- Reviews and questions of a deleted item are dropped when merging, and so are the offers of a topic whose items are all deleted.
 - `DirtyTracker`, `SyncTarget` and `SyncDirtyTargets` gain `reviewDates`.
 - The old `learning-tracks.json` in Drive is ignored. **Delete all data** removes it with the other files.
 - Backup recovery restores missing items like other records, missing questions and reviews like logs, then recomputes. `BackupRecoveryCounts.learningTracks` becomes `learningItems`.
@@ -197,21 +221,21 @@ A pure function that replays an item's reviews, ordered by the moment in `at` an
 
 Replace `src/shared/types/learning.ts`. Add these invoke channels:
 
-| Channel                                                                          | Returns                                                                           |
-| -------------------------------------------------------------------------------- | --------------------------------------------------------------------------------- |
-| `GetRecallSession(goalId)`                                                       | Items to ask, with questions and keys, and answers so far                         |
-| `SubmitRecall({ id, goalId, itemId, questionId, said, result, seconds, retry })` | How many items are left. `id` is made by the screen, so a double click saves once |
-| `ChangeRecallMark({ reviewId, result })`                                         | How many items are left                                                           |
-| `SaveRecallNote({ itemId, note })`                                               | The updated item                                                                  |
-| `SetRecallTopicPaused({ topicId, paused })`                                      | Success                                                                           |
-| `GetPausedRecallTopics()`                                                        | Topic IDs and titles                                                              |
+| Channel                                                                                | Returns                                                                           |
+| -------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------- |
+| `GetRecallSession(goalId)`                                                             | Items to ask, with questions and keys, and answers so far                         |
+| `SubmitRecall({ id, goalId, itemId, questionId, said, sure, result, seconds, retry })` | How many items are left. `id` is made by the screen, so a double click saves once |
+| `ChangeRecallMark({ reviewId, result })`                                               | How many items are left                                                           |
+| `SaveRecallNote({ itemId, note })`                                                     | The updated item                                                                  |
+| `SetRecallTopicPaused({ topicId, paused })`                                            | Success                                                                           |
+| `GetPausedRecallTopics()`                                                              | Topic IDs and titles                                                              |
 
 The renderer completes the task through the normal update path, so the timer and check-in behave as for any other task. `Recall time per day` is the synced setting `recallMinutesPerDay`, added to `settingsSanitizer.ts`.
 
 ### File placement
 
 - **Main, rewritten**: `LearningRepository.ts`, `LearningService.ts`, `RevisionScheduler.ts` (renamed `RecallScheduler.ts`), `sync/entities/learningSync.ts`
-- **Main, new**: `src/main/ipc/LearningIpcController.ts`
+- **Main, new**: `src/main/ipc/LearningIpcController.ts`, and `LearningOffersRepository.ts` for storing and syncing offers
 - **Main, changed**:
   - Database: `databaseSchema.ts`, `databaseWipe.ts`, `dataManager.ts`
   - Tasks: `goalRow.ts`, `GoalsRepository.ts`, `DailyGoalsRepository.ts`, `dailyGoals/{carry,mutations,statements}.ts`, `TrashArchiveRepository.ts` (purging no longer moves stages), `GoalsIpcController.ts`
@@ -225,6 +249,8 @@ The renderer completes the task through the normal update path, so the timer and
 
 ### Key trade-offs
 
+- **Oldest first is a simulation result, not user data.** With 4 new ideas and 15 recalls a day, asking lower steps first and asking the oldest first both ended near 94% recall. The longest wait past a due date fell from 17 days to 4.
+- **Sure is a feeling.** Someone who always presses **Sure** gets more fix tasks in SPEC-003. One fix task per topic limits the cost.
 - **Self-marking is generous.** Showing the key reduces this but doesn't remove it. SPEC-003 lets MAD recheck its own topics; for other items era accepts the user's judgment.
 - **One question for a whole task** is coarse. It costs the user nothing to set up, and anyone who wants finer questions gets them from MAD.
 - **A title the user edits** on a planned recall task is overwritten at the next update. Recall tasks belong to era.
@@ -252,6 +278,9 @@ The renderer completes the task through the normal update path, so the timer and
 - [ ] **AC-12**: An item with no notes asks for the main ideas, and shows them as its key next time.
 - [ ] **AC-13**: After finishing, reopening and finishing a learning task again, its item survives a sync with a second device.
 - [ ] **AC-14**: An `UpdateGoal` call that sets `recallTopicId` doesn't change it.
+- [ ] **AC-15**: With room for 2 items and three due on 1, 3 and 5 March at steps 4, 1 and 1, era asks the items due on 1 and 3 March.
+- [ ] **AC-16**: One miss marked **Sure** sets `needsFix`. One miss marked **Not sure**, or **I don't know**, doesn't. All three give the same step and due date.
+- [ ] **AC-17**: A question's reason appears after a miss, and never before an answer or after a pass.
 - **Unit tests** (`tests/unit/`): `recallSchedule.test.ts` covers every row of the rules table; extend `ambiguityGate.test.ts`, `groupTheme.test.ts` and `taskEdit.test.ts`.
 - **Integration tests** (`tests/integration/`): rewrite `learning.test.ts`; extend `tasks`, `sync`, `backup`, `ipc` and `performance`.
 - **E2E tests** (`tests/e2e/`, hidden by default): start with two items due today, answer one, miss the other and pass its retry.
