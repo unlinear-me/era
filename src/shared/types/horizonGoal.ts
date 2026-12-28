@@ -1,19 +1,34 @@
-export const HORIZONS = ['week', 'month', 'year', 'decade', 'life'] as const
+export const HORIZONS = [
+  'week',
+  'month',
+  'quarter',
+  'half_year',
+  'year',
+  'decade',
+  'thirty_years',
+  'life'
+] as const
 export type Horizon = (typeof HORIZONS)[number]
 
 export const HORIZON_RANK: Record<Horizon, number> = {
   week: 1,
   month: 2,
-  year: 3,
-  decade: 4,
-  life: 5
+  quarter: 3,
+  half_year: 4,
+  year: 5,
+  decade: 6,
+  thirty_years: 7,
+  life: 8
 }
 
 export const HORIZON_LABELS: Record<Horizon, string> = {
   week: 'Week',
   month: 'Month',
+  quarter: 'Quarter',
+  half_year: 'Half-year',
   year: 'Year',
   decade: 'Decade',
+  thirty_years: '30 Years',
   life: 'Life'
 }
 

@@ -44,16 +44,18 @@ export function UpdateSettingsSection({
   const toast = useToast()
   const [updateState, setUpdateState] = useState<UpdateState>({
     status: 'idle',
-    currentVersion: '1.0.0',
+    currentVersion: '',
     availableUpdate: null,
     progress: null,
     error: null,
     lastCheckedAt: lastUpdateCheck || null
   })
-  const [isChecking, setIsChecking] = useState(false)
-  const [isDownloading, setIsDownloading] = useState(false)
-  const [isInstalling, setIsInstalling] = useState(false)
   const [showNotes, setShowNotes] = useState(false)
+
+  const status = updateState.status
+  const isChecking = status === 'checking'
+  const isDownloading = status === 'downloading'
+  const isInstalling = status === 'installing'
 
   const isMountedRef = useRef(true)
   useEffect(() => {
@@ -70,8 +72,6 @@ export function UpdateSettingsSection({
       .then((state) => {
         if (isMountedRef.current && state) {
           setUpdateState(state)
-          if (state.status === 'downloading') setIsDownloading(true)
-          if (state.status === 'checking') setIsChecking(true)
         }
       })
       .catch((err) => {
@@ -84,9 +84,6 @@ export function UpdateSettingsSection({
     const unsubState = window.api.updater.onStatusChange((state: UpdateState) => {
       if (!isMountedRef.current || !state) return
       setUpdateState(state)
-      setIsChecking(state.status === 'checking')
-      setIsDownloading(state.status === 'downloading')
-      setIsInstalling(state.status === 'installing')
     })
 
     const unsubProgress = window.api.updater.onDownloadProgress(
@@ -97,7 +94,6 @@ export function UpdateSettingsSection({
           status: 'downloading',
           progress
         }))
-        setIsDownloading(true)
       }
     )
 
@@ -109,7 +105,7 @@ export function UpdateSettingsSection({
 
   const handleCheckForUpdates = useCallback(async () => {
     if (isChecking) return
-    setIsChecking(true)
+    setUpdateState((prev) => ({ ...prev, status: 'checking', error: null }))
     try {
       const state = await window.api.updater.checkForUpdates()
       if (isMountedRef.current && state) {
@@ -125,26 +121,29 @@ export function UpdateSettingsSection({
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : String(err)
       toast.error(msg, 'Update Check Failed')
-    } finally {
       if (isMountedRef.current) {
-        setIsChecking(false)
+        setUpdateState((prev) => (prev.status === 'checking' ? { ...prev, status: 'idle' } : prev))
       }
     }
   }, [isChecking, toast])
 
   const handleDownloadUpdate = useCallback(async () => {
     if (isDownloading) return
-    setIsDownloading(true)
+    setUpdateState((prev) => ({ ...prev, status: 'downloading' }))
     try {
       const ok = await window.api.updater.downloadUpdate()
       if (!ok && isMountedRef.current) {
-        setIsDownloading(false)
+        setUpdateState((prev) =>
+          prev.status === 'downloading' ? { ...prev, status: 'available' } : prev
+        )
       }
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : String(err)
       toast.error(msg, 'Download Failed')
       if (isMountedRef.current) {
-        setIsDownloading(false)
+        setUpdateState((prev) =>
+          prev.status === 'downloading' ? { ...prev, status: 'available' } : prev
+        )
       }
     }
   }, [isDownloading, toast])
@@ -153,7 +152,7 @@ export function UpdateSettingsSection({
     try {
       await window.api.updater.cancelDownload()
       if (isMountedRef.current) {
-        setIsDownloading(false)
+        setUpdateState((prev) => ({ ...prev, status: 'available', progress: null }))
         toast.info('Update download cancelled.', 'Cancelled')
       }
     } catch (err) {
@@ -163,7 +162,7 @@ export function UpdateSettingsSection({
 
   const handleInstallUpdate = useCallback(async () => {
     if (isInstalling) return
-    setIsInstalling(true)
+    setUpdateState((prev) => ({ ...prev, status: 'installing' }))
     try {
       toast.info('Preparing to install update. era will restart shortly...', 'Installing Update')
       await window.api.updater.installUpdate()
@@ -171,12 +170,13 @@ export function UpdateSettingsSection({
       const msg = err instanceof Error ? err.message : String(err)
       toast.error(msg, 'Install Failed')
       if (isMountedRef.current) {
-        setIsInstalling(false)
+        setUpdateState((prev) =>
+          prev.status === 'installing' ? { ...prev, status: 'downloaded' } : prev
+        )
       }
     }
   }, [isInstalling, toast])
 
-  const status = updateState.status
   const available = updateState.availableUpdate
   const progress = updateState.progress
   const effectiveLastChecked = updateState.lastCheckedAt || lastUpdateCheck
@@ -416,11 +416,11 @@ export function UpdateSettingsSection({
       )}
 
       {/* 5. Downloaded / Ready to Install Card */}
-      {status === 'downloaded' && (
+      {(status === 'downloaded' || status === 'installing') && (
         <div className="px-4 pb-4">
-          <div className="rounded-xl border border-emerald-500/40 bg-emerald-500/10 p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="rounded-xl border border-apple-green/40 bg-apple-green/10 p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div className="flex items-start gap-2.5">
-              <div className="h-6 w-6 rounded-full bg-emerald-500/20 text-emerald-600 dark:text-emerald-400 flex items-center justify-center shrink-0 mt-0.5">
+              <div className="h-6 w-6 rounded-full bg-apple-green/20 text-apple-green flex items-center justify-center shrink-0 mt-0.5">
                 <svg
                   width="14"
                   height="14"
@@ -448,7 +448,7 @@ export function UpdateSettingsSection({
               size="sm"
               onClick={handleInstallUpdate}
               disabled={isInstalling}
-              className="bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-[12px] shrink-0"
+              className="bg-apple-green hover:bg-apple-green/90 text-white font-semibold text-[12px] shrink-0"
             >
               {isInstalling ? 'Installing...' : 'Restart & Install Update'}
             </Button>

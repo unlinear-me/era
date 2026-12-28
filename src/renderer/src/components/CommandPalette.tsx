@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react'
+import { type AppTab } from '@shared/types/navigation'
 import { type Task } from '@shared/types/task'
 import { type HorizonGoal } from '@shared/types/horizonGoal'
 import { formatPeriodLabel } from '@shared/horizonPeriod'
@@ -9,14 +10,12 @@ import { getGroupTheme, getPreferredGroupColor } from '../lib/groupTheme'
 import { cn } from '../lib/utils'
 import { Icon, type IconName } from './ui/icon'
 
-type Tab = 'today' | 'goals' | 'horizons' | 'review' | 'settings'
-
 interface CommandPaletteProps {
   isOpen: boolean
   isMac: boolean
   onClose: () => void
   tasks: Task[]
-  onNavigate: (tab: Tab) => void
+  onNavigate: (tab: AppTab) => void
   onOpenTask: (task: Task) => void
   onCreateTask: (title: string) => Promise<void>
   onNewTask: () => void
@@ -163,7 +162,7 @@ export function CommandPalette({
         label: 'Horizons',
         icon: 'horizons',
         run: () => onNavigate('horizons'),
-        keywords: 'week month year decade life goals'
+        keywords: 'week month quarter half-year year decade 30 years life goals'
       },
       {
         id: 'go-review',

@@ -1,13 +1,15 @@
-import { ipcMain } from 'electron'
 import { IpcChannels } from '@shared/types/ipc'
 import { type AppSettings } from '@shared/types/settings'
-import { logger } from '../platform/logger'
+import { handleChannel, removeHandlers } from '../platform/ipcSecurity'
 import type { SettingsService } from '../services/SettingsService'
 
 export interface SettingsIpcDependencies {
   settingsService: SettingsService
   security: {
     assertSenderIsMainWindow: (event: Electron.IpcMainInvokeEvent | Electron.IpcMainEvent) => void
+    assertSenderIsMainWindowOrPrompt: (
+      event: Electron.IpcMainInvokeEvent | Electron.IpcMainEvent
+    ) => void
     assertSenderIsAppWindow: (event: Electron.IpcMainInvokeEvent | Electron.IpcMainEvent) => void
   }
 }
@@ -17,6 +19,8 @@ const sanitize = (settings: AppSettings): AppSettings => {
   delete sanitized.driveRefreshToken
   return sanitized
 }
+
+const SETTINGS_CHANNELS = [IpcChannels.GetSettings, IpcChannels.PatchSettings] as const
 
 export class SettingsIpcController {
   private deps: SettingsIpcDependencies
@@ -30,51 +34,21 @@ export class SettingsIpcController {
 
     this.destroy()
 
-    ipcMain.handle(IpcChannels.GetSettings, (event) => {
-      try {
-        security.assertSenderIsAppWindow(event)
-      } catch (err) {
-        logger.warn('ipc:security', 'Rejected unauthorized GetSettings request:', err)
-        throw err
-      }
-      return sanitize(settingsService.getSettings())
-    })
-
-    ipcMain.handle(
-      IpcChannels.PatchSettings,
-      (event: Electron.IpcMainInvokeEvent, partial: Partial<AppSettings>) => {
-        try {
-          security.assertSenderIsMainWindow(event)
-        } catch (err) {
-          logger.warn('ipc:security', 'Rejected unauthorized PatchSettings request:', err)
-          throw err
-        }
-
-        if (!partial || typeof partial !== 'object') {
-          throw new Error('Invalid PatchSettings payload')
-        }
-
-        const safePartial: Partial<AppSettings> = { ...partial }
-        delete safePartial.driveRefreshToken
-        try {
-          return sanitize(settingsService.patchSettings(safePartial))
-        } catch (err) {
-          logger.error('settings:ipc', 'Failed to patch settings in PatchSettings:', err)
-          throw err
-        }
-      }
+    handleChannel(IpcChannels.GetSettings, 'app', security, () =>
+      sanitize(settingsService.getSettings())
     )
+
+    handleChannel(IpcChannels.PatchSettings, 'main', security, (_event, partial) => {
+      if (!partial || typeof partial !== 'object') {
+        throw new Error('Invalid PatchSettings payload')
+      }
+      const safePartial: Partial<AppSettings> = { ...partial }
+      delete safePartial.driveRefreshToken
+      return sanitize(settingsService.patchSettings(safePartial))
+    })
   }
 
   public destroy(): void {
-    const channels = [IpcChannels.GetSettings, IpcChannels.PatchSettings]
-
-    for (const channel of channels) {
-      try {
-        ipcMain.removeHandler(channel)
-      } catch (err) {
-        logger.warn('settings:ipc', `Failed to remove handler for ${channel}:`, err)
-      }
-    }
+    removeHandlers(SETTINGS_CHANNELS, 'settings:ipc')
   }
 }

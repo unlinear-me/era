@@ -1,7 +1,8 @@
 import './db/appPaths'
 import path from 'path'
-import { app, dialog, shell, type BrowserWindow, globalShortcut, powerMonitor } from 'electron'
+import { app, dialog, shell, type BrowserWindow, powerMonitor } from 'electron'
 import { electronApp, optimizer, is } from '@electron-toolkit/utils'
+import { APP_IDENTITY } from '@shared/config'
 import { DataManager } from './db/dataManager'
 import { ReminderScheduler } from './scheduler/scheduler'
 import { TrayGenerator } from './platform/tray'
@@ -47,7 +48,10 @@ if (!gotTheLock) {
     // Measured before the widget is first placed beside the notification area
     void loadTrayDetector()
     // A build from source gets its own identity, so it leaves an installed era alone
-    const APP_ID = app.isPackaged ? 'me.unlinear.era' : 'me.unlinear.era.dev'
+    const APP_ID = app.isPackaged ? APP_IDENTITY.prodId : APP_IDENTITY.devId
+    const windowsIconPath = app.isPackaged
+      ? process.execPath
+      : path.join(app.getAppPath(), 'build', 'icon.ico')
 
     if (process.platform === 'win32') {
       const shortcutPath = path.join(
@@ -56,20 +60,17 @@ if (!gotTheLock) {
         'Windows',
         'Start Menu',
         'Programs',
-        app.isPackaged ? 'era.lnk' : 'era (dev).lnk'
+        app.isPackaged ? APP_IDENTITY.prodShortcut : APP_IDENTITY.devShortcut
       )
 
       let shortcutCreated = false
       try {
-        const iconPath = app.isPackaged
-          ? process.execPath
-          : path.join(app.getAppPath(), 'build', 'icon.ico')
         shortcutCreated = shell.writeShortcutLink(shortcutPath, 'create', {
           target: process.execPath,
           args: app.isPackaged ? '' : '.',
           cwd: app.getAppPath(),
           appUserModelId: APP_ID,
-          icon: iconPath,
+          icon: windowsIconPath,
           iconIndex: 0,
           description: 'era'
         })
@@ -90,18 +91,19 @@ if (!gotTheLock) {
       optimizer.watchWindowShortcuts(window)
     })
 
+    const isDevRendererUrl = (rawUrl: string): boolean => {
+      const devOrigin = process.env['ELECTRON_RENDERER_URL']
+      if (!is.dev || !devOrigin) return false
+      try {
+        return new URL(rawUrl).origin === new URL(devOrigin).origin
+      } catch {
+        return false
+      }
+    }
+
     app.on('web-contents-created', (_, contents) => {
       contents.on('will-navigate', (event, navigationUrl) => {
-        let isDevUrl = false
-        if (is.dev && process.env['ELECTRON_RENDERER_URL']) {
-          try {
-            isDevUrl =
-              new URL(navigationUrl).origin === new URL(process.env['ELECTRON_RENDERER_URL']).origin
-          } catch {
-            isDevUrl = false
-          }
-        }
-        if (!isDevUrl) {
+        if (!isDevRendererUrl(navigationUrl)) {
           event.preventDefault()
           try {
             const parsed = new URL(navigationUrl)
@@ -125,11 +127,7 @@ if (!gotTheLock) {
       })
 
       contents.on('will-redirect', (event, navigationUrl) => {
-        const isDevUrl =
-          is.dev &&
-          process.env['ELECTRON_RENDERER_URL'] &&
-          navigationUrl.startsWith(process.env['ELECTRON_RENDERER_URL'])
-        if (!isDevUrl) {
+        if (!isDevRendererUrl(navigationUrl)) {
           event.preventDefault()
         }
       })
@@ -462,14 +460,11 @@ if (!gotTheLock) {
     updateController.register()
 
     if (process.platform === 'win32') {
-      const taskbarIconPath = app.isPackaged
-        ? process.execPath
-        : path.join(app.getAppPath(), 'build', 'icon.ico')
       app.setUserTasks([
         {
           program: process.execPath,
           arguments: '--settings',
-          iconPath: taskbarIconPath,
+          iconPath: windowsIconPath,
           iconIndex: 0,
           title: 'Settings',
           description: 'Open era Settings'
@@ -477,7 +472,7 @@ if (!gotTheLock) {
         {
           program: process.execPath,
           arguments: '--log-now',
-          iconPath: taskbarIconPath,
+          iconPath: windowsIconPath,
           iconIndex: 0,
           title: 'Log Now',
           description: 'Log focus activity now'
@@ -543,40 +538,31 @@ if (!gotTheLock) {
       }
     })
 
+    const navigateSettings = (win: BrowserWindow | null): void => {
+      if (!win) return
+      const send = (): void => {
+        if (!win.isDestroyed() && win.webContents) {
+          win.webContents.send(IpcChannels.NavigateTab, 'settings')
+        }
+      }
+      if (win.webContents.isLoading()) {
+        win.webContents.once('did-finish-load', send)
+      } else {
+        send()
+      }
+    }
+
     app.on('second-instance', (_, commandLine) => {
       showMainWindow()
-
-      const activeMain = windowManager.getMainWindow()
       if (commandLine.includes('--settings')) {
-        const sendSettings = (): void => {
-          if (activeMain && !activeMain.isDestroyed() && activeMain.webContents) {
-            activeMain.webContents.send(IpcChannels.NavigateTab, 'settings')
-          }
-        }
-        if (activeMain && activeMain.webContents.isLoading()) {
-          activeMain.webContents.once('did-finish-load', sendSettings)
-        } else {
-          sendSettings()
-        }
+        navigateSettings(windowManager.getMainWindow())
       } else if (commandLine.includes('--log-now')) {
-        scheduler.notifyPromptTriggered()
-        windowManager.showPrompt()
+        logNow()
       }
     })
 
-    const initialMain = windowManager.getMainWindow()
-
-    if (process.argv.includes('--settings') && initialMain) {
-      const sendSettings = (): void => {
-        if (initialMain && !initialMain.isDestroyed() && initialMain.webContents) {
-          initialMain.webContents.send(IpcChannels.NavigateTab, 'settings')
-        }
-      }
-      if (initialMain.webContents.isLoading()) {
-        initialMain.webContents.once('did-finish-load', sendSettings)
-      } else {
-        sendSettings()
-      }
+    if (process.argv.includes('--settings')) {
+      navigateSettings(windowManager.getMainWindow())
     }
 
     if (process.argv.includes('--log-now')) logNow()
@@ -588,7 +574,6 @@ if (!gotTheLock) {
       isQuitting = true
       try {
         globalShortcutManager.unregisterAll()
-        globalShortcut.unregisterAll()
       } catch (err) {
         logger.warn('main:shortcuts', 'Failed to unregister shortcuts during app quit:', err)
       }
@@ -606,7 +591,7 @@ if (!gotTheLock) {
 
       // 3. Stop timers & background intervals
       try {
-        scheduler.stopTimer()
+        scheduler.destroy()
         taskbarManager?.destroy()
         updateService.destroy()
       } catch (err) {
@@ -617,6 +602,7 @@ if (!gotTheLock) {
       try {
         logsController.destroy()
         goalsController.destroy()
+        horizonGoalsController.destroy()
         reminderController.unregister()
         sessionController.destroy()
         systemController.destroy()

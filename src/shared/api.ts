@@ -1,4 +1,5 @@
 import { type AppSettings, type ThemeMode } from './types/settings'
+import { type AppTab } from './types/navigation'
 import { type Task, type AddGoalPayload } from './types/task'
 import {
   type AddHorizonGoalPayload,
@@ -161,10 +162,8 @@ export interface EraAPI {
   // --- Global Push Events ---
   events: {
     onDataUpdated: (callback: (target?: SyncTarget) => void) => () => void
-    onNavigateTab: (
-      callback: (tab: 'today' | 'goals' | 'horizons' | 'review' | 'settings') => void
-    ) => () => void
-    onQuickCapture?: (callback: () => void) => () => void
+    onNavigateTab: (callback: (tab: AppTab) => void) => () => void
+    onQuickCapture: (callback: () => void) => () => void
   }
 
   // --- Software Updates (GitHub Releases) ---

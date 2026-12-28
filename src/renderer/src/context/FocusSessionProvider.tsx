@@ -1,8 +1,9 @@
 import React, { useEffect, useLayoutEffect, useRef, useCallback, useMemo } from 'react'
+import { DEFAULT_SESSION_MINUTES } from '@shared/types/settings'
 import { useToast } from '../lib/useToast'
+import { playFocusChime } from '../lib/audio/chimes'
 import {
   useTaskbarBadge,
-  useFocusSessionAudio,
   type TaskbarTimerMetadata,
   useSessionGoalSync,
   useSessionIntervalSync,
@@ -43,8 +44,10 @@ export function FocusSessionProvider({
   defaultIntervalMinutes
 }: FocusSessionProviderProps): React.JSX.Element {
   const toast = useToast()
-  const { playChime } = useFocusSessionAudio()
-  const defaultIntervalMinutesRef = useRef<number>(defaultIntervalMinutes || 45)
+  const playChime = playFocusChime
+  const defaultIntervalMinutesRef = useRef<number>(
+    defaultIntervalMinutes || DEFAULT_SESSION_MINUTES
+  )
   const [isSessionHydrated, setIsSessionHydrated] = React.useState<boolean>(
     () => !window.api.session.getState
   )
@@ -130,14 +133,13 @@ export function FocusSessionProvider({
     sessionStartEpochRef.current = 0
     pauseStartEpochRef.current = 0
     accumulatedPausedMsRef.current = 0
-    const defaultSec = (defaultIntervalMinutesRef.current || 45) * 60
+    const defaultSec = (defaultIntervalMinutesRef.current || DEFAULT_SESSION_MINUTES) * 60
     targetSecondsRef.current = defaultSec
     secondsRemainingRef.current = 0
     secondsElapsedRef.current = 0
     sessionNoteRef.current = ''
     isOvertimeRef.current = false
     useFocusSessionStore.getState().resetSession(defaultSec)
-    useFocusSessionStore.getState().setTimer(0, 0, defaultSec)
     broadcastTaskbarTimer(false, false, false, 0, 0, null)
   }, [broadcastTaskbarTimer])
 

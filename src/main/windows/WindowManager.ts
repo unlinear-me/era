@@ -1,7 +1,11 @@
 import { BrowserWindow, shell, app } from 'electron'
 import { join } from 'path'
 import { appIcon } from './appIcon'
-import { WindowLayoutService } from '../services/WindowLayoutService'
+import {
+  WindowLayoutService,
+  MIN_MAIN_WIDTH,
+  MIN_MAIN_HEIGHT
+} from '../services/WindowLayoutService'
 import {
   showPromptWindow,
   getPromptWindow,
@@ -76,8 +80,8 @@ export class WindowManager {
       y,
       width: windowState.width,
       height: windowState.height,
-      minWidth: 780,
-      minHeight: 560,
+      minWidth: MIN_MAIN_WIDTH,
+      minHeight: MIN_MAIN_HEIGHT,
       show: false,
       autoHideMenuBar: true,
       titleBarStyle: 'hidden',
@@ -105,18 +109,11 @@ export class WindowManager {
       }
     }
 
-    win.on('resize', () => {
-      this.layoutService.scheduleSaveWindowState(win)
-    })
-    win.on('move', () => {
-      this.layoutService.scheduleSaveWindowState(win)
-    })
-    win.on('maximize', () => {
-      this.layoutService.scheduleSaveWindowState(win)
-    })
-    win.on('unmaximize', () => {
-      this.layoutService.scheduleSaveWindowState(win)
-    })
+    for (const event of ['resize', 'move', 'maximize', 'unmaximize'] as const) {
+      win.on(event as 'resize', () => {
+        this.layoutService.scheduleSaveWindowState(win)
+      })
+    }
     win.on('close', () => {
       this.layoutService.saveWindowStateSync(win)
     })
@@ -276,25 +273,19 @@ export class WindowManager {
   }
 
   public destroyAllWindows(): void {
-    const trackedWindows = [this.getPromptWindow(), this.getWidgetWindow(), this.getMainWindow()]
-    for (const win of trackedWindows) {
+    const windows = new Set([
+      this.getPromptWindow(),
+      this.getWidgetWindow(),
+      this.getMainWindow(),
+      ...BrowserWindow.getAllWindows()
+    ])
+    for (const win of windows) {
       if (win && !win.isDestroyed()) {
         try {
           win.removeAllListeners()
           win.destroy()
         } catch (err) {
-          logger.warn('main:window', 'Failed to cleanly destroy tracked window:', err)
-        }
-      }
-    }
-    // Destroy any remaining BrowserWindow instances in the process
-    for (const win of BrowserWindow.getAllWindows()) {
-      if (!win.isDestroyed()) {
-        try {
-          win.removeAllListeners()
-          win.destroy()
-        } catch (err) {
-          logger.warn('main:window', 'Failed to cleanly destroy remaining window:', err)
+          logger.warn('main:window', 'Failed to cleanly destroy window:', err)
         }
       }
     }

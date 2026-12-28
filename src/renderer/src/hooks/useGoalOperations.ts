@@ -1,5 +1,7 @@
 import { useCallback, useState } from 'react'
+import { type AppTab } from '@shared/types/navigation'
 import { type Task, DEFAULT_SORT_ORDER, type GoalType } from '@shared/types/task'
+import { type useToast } from '../lib/useToast'
 import { cancelStart, requestStart } from '../context/startRequests'
 import { toUpdatePayload } from '../lib/taskEdit'
 import { formatDeadlineBadge } from '../lib/utils'
@@ -15,22 +17,13 @@ export interface AmbiguityGateConfig {
   keepLabel?: string
 }
 
-interface ToastMethods {
-  success: (
-    msg: string,
-    title?: string,
-    options?: { label: string; onClick: () => Promise<void> | void }
-  ) => void
-  error: (msg: string, title?: string) => void
-}
-
 export interface UseGoalOperationsParams {
   getTodayStr: () => string
   todayGoals: Task[]
   setTodayGoals: React.Dispatch<React.SetStateAction<Task[]>>
   loadTodayData: () => Promise<void>
-  toastRef: React.MutableRefObject<ToastMethods>
-  setTab: (tab: 'today' | 'goals' | 'horizons' | 'review' | 'settings') => void
+  toast: ReturnType<typeof useToast>
+  setTab: (tab: AppTab) => void
   setTriggerAddGoal: React.Dispatch<React.SetStateAction<number>>
   loadHeatmap: () => Promise<void>
   loadDayReview: (date: string) => Promise<void>
@@ -70,7 +63,7 @@ export function useGoalOperations({
   todayGoals,
   setTodayGoals,
   loadTodayData,
-  toastRef,
+  toast,
   setTab,
   setTriggerAddGoal,
   loadHeatmap,
@@ -138,14 +131,14 @@ export function useGoalOperations({
           : null
         setTodayGoals((prev) => [...prev.filter((g) => g.id !== addedGoal.id), addedGoal])
         if (addedGoal.status === 'planned' && deadlineDate && deadlineDate > today) {
-          toastRef.current.success(
+          toast.success(
             `"${title}" is scheduled for ${formatDeadlineBadge(addedGoal.deadline)}.`,
             'Task added'
           )
         }
       }
     },
-    [getTodayStr, setTodayGoals, toastRef]
+    [getTodayStr, setTodayGoals, toast]
   )
 
   const handleAddGoal = useCallback(
@@ -219,11 +212,11 @@ export function useGoalOperations({
           return prev
         })
         await loadTodayData().catch(() => {})
-        toastRef.current.error('Could not update task.', 'Update Failed')
+        toast.error('Could not update task.', 'Update Failed')
         throw err
       }
     },
-    [getTodayStr, setTodayGoals, loadTodayData, toastRef]
+    [getTodayStr, setTodayGoals, loadTodayData, toast]
   )
 
   const handleUpdateGoals = useCallback(
@@ -262,11 +255,11 @@ export function useGoalOperations({
             .map((g) => previousItemsMap.get(g.id) || g)
         )
         await loadTodayData().catch(() => {})
-        toastRef.current.error('Could not save task changes.', 'Update Failed')
+        toast.error('Could not save task changes.', 'Update Failed')
         throw err
       }
     },
-    [setTodayGoals, loadTodayData, toastRef]
+    [setTodayGoals, loadTodayData, toast]
   )
 
   const proceedPromoteGoal = useCallback(
@@ -326,7 +319,7 @@ export function useGoalOperations({
 
       try {
         await window.api.goals.delete(goal.id)
-        toastRef.current.success(`Task "${goal.title}" deleted.`, 'Task Deleted', {
+        toast.success(`Task "${goal.title}" deleted.`, 'Task Deleted', {
           label: 'Undo',
           onClick: async () => {
             try {
@@ -338,17 +331,17 @@ export function useGoalOperations({
             } catch (err) {
               console.error('useGoalOperations: Failed to restore goal on undo:', err)
               await loadTodayData()
-              toastRef.current.error('Could not undo delete.', 'Undo Failed')
+              toast.error('Could not undo delete.', 'Undo Failed')
             }
           }
         })
       } catch (e) {
         console.error('Failed to delete goal:', e)
         await loadTodayData()
-        toastRef.current.error('Could not delete task.', 'Action Failed')
+        toast.error('Could not delete task.', 'Action Failed')
       }
     },
-    [setTodayGoals, loadTodayData, toastRef]
+    [setTodayGoals, loadTodayData, toast]
   )
 
   const handleDeleteGoals = useCallback(
@@ -360,7 +353,7 @@ export function useGoalOperations({
       try {
         await window.api.goals.deleteBatch(goals.map((g) => g.id))
         const deletedGoals = [...goals]
-        toastRef.current.success(
+        toast.success(
           `${goals.length} ${goals.length === 1 ? 'task' : 'tasks'} deleted.`,
           'Tasks Deleted',
           {
@@ -378,7 +371,7 @@ export function useGoalOperations({
               } catch (err) {
                 console.error('useGoalOperations: Failed to restore batch goals on undo:', err)
                 await loadTodayData()
-                toastRef.current.error('Could not undo delete.', 'Undo Failed')
+                toast.error('Could not undo delete.', 'Undo Failed')
               }
             }
           }
@@ -386,10 +379,10 @@ export function useGoalOperations({
       } catch (e) {
         console.error('Failed to bulk delete goals:', e)
         await loadTodayData()
-        toastRef.current.error('Could not delete tasks.', 'Action Failed')
+        toast.error('Could not delete tasks.', 'Action Failed')
       }
     },
-    [setTodayGoals, loadTodayData, toastRef]
+    [setTodayGoals, loadTodayData, toast]
   )
 
   const handleGoalRestored = useCallback(
@@ -416,10 +409,10 @@ export function useGoalOperations({
       const today = getTodayStr()
       await window.api.goals.carry(goal.date, today, goal.id)
       await Promise.all([loadTodayData(), loadDayReview(selectedDayDateRef.current)])
-      toastRef.current.success(`Task "${goal.title}" carried forward to today.`, 'Carried Forward')
+      toast.success(`Task "${goal.title}" carried forward to today.`, 'Carried Forward')
     } catch (e) {
       console.error('Failed to carry goal:', e)
-      toastRef.current.error('Could not carry goal forward.', 'Action Failed')
+      toast.error('Could not carry goal forward.', 'Action Failed')
     }
   }
 
@@ -436,18 +429,18 @@ export function useGoalOperations({
       }
       await Promise.all([loadTodayData(), loadDayReview(selectedDayDateRef.current)])
       if (carried === 0) {
-        toastRef.current.error('None of these tasks could be carried forward.', 'Nothing Carried')
+        toast.error('None of these tasks could be carried forward.', 'Nothing Carried')
         return
       }
       const skipped = goals.length - carried
-      toastRef.current.success(
+      toast.success(
         `${carried} task${carried > 1 ? 's' : ''} carried forward to today.` +
           (skipped > 0 ? ` ${skipped} could not be carried.` : ''),
         'Tasks Carried Forward'
       )
     } catch (e) {
       console.error('Failed to carry all goals:', e)
-      toastRef.current.error('Could not carry goals forward.', 'Action Failed')
+      toast.error('Could not carry goals forward.', 'Action Failed')
     }
   }
 
@@ -464,11 +457,11 @@ export function useGoalOperations({
         requestStart(reopened.id)
       }
       await Promise.all([loadTodayData(), loadDayReview(selectedDayDateRef.current)])
-      toastRef.current.success(`Task "${goal.title}" reopened and moved to today.`, 'Task Reopened')
+      toast.success(`Task "${goal.title}" reopened and moved to today.`, 'Task Reopened')
     } catch (e) {
       cancelStart(startedId)
       console.error('Failed to reopen goal:', e)
-      toastRef.current.error('Could not reopen task.', 'Action Failed')
+      toast.error('Could not reopen task.', 'Action Failed')
     }
   }
 

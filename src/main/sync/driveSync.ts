@@ -1,11 +1,10 @@
-import { safeStorage, ipcMain, type BrowserWindow } from 'electron'
+import { safeStorage, type BrowserWindow } from 'electron'
 import { auth, drive, type drive_v3 } from './driveClient'
 import { DriveBackupService } from '../backup/DriveBackupService'
 import { DriveOAuthServer } from './driveOAuthServer'
 import { GOOGLE_OAUTH, isGoogleOAuthConfigured } from '@shared/config'
 import { logger } from '../platform/logger'
 import { type SyncTarget } from '@shared/types/sync'
-import { IpcChannels } from '@shared/types/ipc'
 import { type DataManager } from '../db/dataManager'
 import { type ReminderScheduler } from '../scheduler/scheduler'
 import { SyncIpcController, type DriveStatusResult } from '../ipc/SyncIpcController'
@@ -125,11 +124,6 @@ export class DriveSyncManager {
     if (this.syncIpcController) {
       this.syncIpcController.unregisterDrive()
       this.syncIpcController = null
-    } else {
-      ipcMain.removeHandler(IpcChannels.DriveConnect)
-      ipcMain.removeHandler(IpcChannels.DriveDisconnect)
-      ipcMain.removeHandler(IpcChannels.DriveSyncNow)
-      ipcMain.removeHandler(IpcChannels.DriveStatus)
     }
   }
 
@@ -149,7 +143,7 @@ export class DriveSyncManager {
     this.syncIpcController.registerDrive()
   }
 
-  private async initialize(): Promise<void> {
+  private initialize(): void {
     const settings = this.scheduler.getSettings()
     if (settings.driveRefreshToken) {
       const decrypted = decryptToken(settings.driveRefreshToken)
@@ -248,24 +242,11 @@ export class DriveSyncManager {
       try {
         const decrypted = decryptToken(rawToken)
         if (decrypted) {
-          if (this.authClient) {
-            await this.authClient.revokeToken(decrypted).catch((err) => {
-              logger.debug('drive', 'OAuth client revokeToken failed:', err)
-            })
-          } else {
-            try {
-              const tempClient = new auth.OAuth2(GOOGLE_OAUTH.clientId, GOOGLE_OAUTH.clientSecret)
-              await tempClient.revokeToken(decrypted).catch((err) => {
-                logger.debug('drive', 'Temporary client revokeToken failed:', err)
-              })
-            } catch (err) {
-              logger.debug(
-                'drive',
-                'Failed to initialize temporary OAuth client for token revocation:',
-                err
-              )
-            }
-          }
+          const client =
+            this.authClient ?? new auth.OAuth2(GOOGLE_OAUTH.clientId, GOOGLE_OAUTH.clientSecret)
+          await client.revokeToken(decrypted).catch((err) => {
+            logger.debug('drive', 'OAuth client revokeToken failed:', err)
+          })
         }
       } catch (err) {
         logger.warn('drive', 'Failed to revoke token on disconnect:', err)
@@ -284,11 +265,7 @@ export class DriveSyncManager {
     this.dataManager.clearSyncManifest()
     this.drive = null
     this.authClient = null
-    this.dirtyLogDates.clear()
-    this.dirtyGoalDates.clear()
-    this.dirtyPurged = false
-    this.dirtySettings = false
-    this.syncEngine.dirtyLearning = false
+    this.syncEngine.dirty.clear()
     this.lastSyncError = null
     this.onDataUpdated?.()
   }
@@ -408,36 +385,11 @@ export class DriveSyncManager {
   public get isSyncing(): boolean {
     return this.syncEngine.isSyncing
   }
-  public set isSyncing(val: boolean) {
-    this.syncEngine.isSyncing = val
-  }
 
   public get lastSyncError(): string | null {
     return this.syncEngine.lastSyncError
   }
   public set lastSyncError(val: string | null) {
     this.syncEngine.lastSyncError = val
-  }
-
-  public get dirtyLogDates(): Set<string> {
-    return this.syncEngine.dirtyLogDates
-  }
-
-  public get dirtyGoalDates(): Set<string> {
-    return this.syncEngine.dirtyGoalDates
-  }
-
-  public get dirtySettings(): boolean {
-    return this.syncEngine.dirtySettings
-  }
-  public set dirtySettings(val: boolean) {
-    this.syncEngine.dirtySettings = val
-  }
-
-  public get dirtyPurged(): boolean {
-    return this.syncEngine.dirtyPurged
-  }
-  public set dirtyPurged(val: boolean) {
-    this.syncEngine.dirtyPurged = val
   }
 }

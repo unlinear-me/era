@@ -320,7 +320,7 @@ export function getDefaultWidgetPosition(display?: Electron.Display): { x: numbe
   // Measured where possible; the widths and heights below are estimates for when it is not
   const tray = isPrimaryDisplay(targetDisplay) ? getPrimaryTrayBounds(taskbar.bounds) : null
 
-  if (taskbar.position === 'bottom') {
+  if (taskbar.position === 'bottom' || taskbar.position === 'top') {
     const trayClusterWidth = getAdaptiveTrayClusterWidth(targetDisplay)
     const rightBound = Math.min(bounds.x + bounds.width, taskbar.bounds.x + taskbar.bounds.width)
     x = Math.max(
@@ -333,20 +333,7 @@ export function getDefaultWidgetPosition(display?: Electron.Display): { x: numbe
       bounds.y,
       Math.min(bounds.y + bounds.height - WINDOW_HEIGHT, taskbar.bounds.y + verticalOffset)
     )
-  } else if (taskbar.position === 'top') {
-    const trayClusterWidth = getAdaptiveTrayClusterWidth(targetDisplay)
-    const rightBound = Math.min(bounds.x + bounds.width, taskbar.bounds.x + taskbar.bounds.width)
-    x = Math.max(
-      taskbar.bounds.x,
-      tray ? tray.x - WINDOW_WIDTH - TRAY_GAP : rightBound - WINDOW_WIDTH - trayClusterWidth
-    )
-    x = Math.min(x, bounds.x + bounds.width - WINDOW_WIDTH)
-    const verticalOffset = Math.max(0, Math.floor((taskbar.thickness - WINDOW_HEIGHT) / 2))
-    y = Math.max(
-      bounds.y,
-      Math.min(bounds.y + bounds.height - WINDOW_HEIGHT, taskbar.bounds.y + verticalOffset)
-    )
-  } else if (taskbar.position === 'left') {
+  } else if (taskbar.position === 'left' || taskbar.position === 'right') {
     if (taskbar.thickness >= WINDOW_WIDTH) {
       x = taskbar.bounds.x + Math.floor((taskbar.thickness - WINDOW_WIDTH) / 2)
       // Screen positions are already in scale-independent units
@@ -361,25 +348,12 @@ export function getDefaultWidgetPosition(display?: Electron.Display): { x: numbe
       )
     } else {
       const margin = 12
-      x = Math.max(bounds.x, workArea.x + margin)
-      y = Math.max(bounds.y, workArea.y + workArea.height - WINDOW_HEIGHT - margin)
-    }
-  } else if (taskbar.position === 'right') {
-    if (taskbar.thickness >= WINDOW_WIDTH) {
-      x = taskbar.bounds.x + Math.floor((taskbar.thickness - WINDOW_WIDTH) / 2)
-      // Screen positions are already in scale-independent units
-      const trayClusterHeight = TRAY_CLUSTER_HEIGHT
-      const bottomBound = Math.min(
-        bounds.y + bounds.height,
-        taskbar.bounds.y + taskbar.bounds.height
+      x = Math.max(
+        bounds.x,
+        taskbar.position === 'left'
+          ? workArea.x + margin
+          : workArea.x + workArea.width - WINDOW_WIDTH - margin
       )
-      y = Math.max(
-        bounds.y,
-        tray ? tray.y - WINDOW_HEIGHT - TRAY_GAP : bottomBound - WINDOW_HEIGHT - trayClusterHeight
-      )
-    } else {
-      const margin = 12
-      x = Math.max(bounds.x, workArea.x + workArea.width - WINDOW_WIDTH - margin)
       y = Math.max(bounds.y, workArea.y + workArea.height - WINDOW_HEIGHT - margin)
     }
   }

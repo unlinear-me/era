@@ -1,7 +1,7 @@
 import { lifecycleTime, mergedDiffers, reconcileEntries } from '../syncUtils'
-import { logger } from '../../platform/logger'
 import type { LearningTrack } from '@shared/types/learning'
 import type { SyncContext } from './SyncContext'
+import { syncArrayEntity } from './syncArrayEntity'
 
 const FILE_NAME = 'learning-tracks.json'
 
@@ -91,80 +91,30 @@ export async function syncLearningTracks(
   ctx: SyncContext,
   isDirty: boolean
 ): Promise<LearningSyncResult> {
-  const { dataManager, provider, localManifest, syncId } = ctx
-  const unchanged: LearningSyncResult = { changed: false, relink: async () => undefined }
-  const remoteFile = ctx.remoteFiles.find((f) => f.name === FILE_NAME)
-
-  // Goals arriving incrementally may reference new tracks, so remote changes are always pulled
-  const remoteUnchanged =
-    !remoteFile ||
-    (Boolean(remoteFile.modifiedTime) &&
-      remoteFile.modifiedTime === localManifest.files[FILE_NAME]?.remoteModifiedTime)
-  if (ctx.isIncremental && !isDirty && remoteUnchanged) return unchanged
-
-  ctx.checkActive()
-  let local = await dataManager.getLearningTracks()
-  const maxTime = (tracks: LearningTrack[]): number =>
-    tracks.reduce((max, t) => Math.max(max, lifecycleTime(t)), 0)
-  const upload = async (tracks: LearningTrack[]): Promise<void> => {
-    const body = JSON.stringify(tracks, null, 2)
-    ctx.checkActive()
-    const res = await provider.writeRemoteFile(FILE_NAME, body, remoteFile?.id, syncId)
-    // Without a reported modified time, the next run reads the file once and records it
-    localManifest.files[FILE_NAME] = {
-      fileId: res?.fileId ?? remoteFile?.id,
-      remoteModifiedTime: res?.modifiedTime,
-      localTimestamp: maxTime(tracks)
-    }
-  }
-
-  if (!remoteFile) {
-    if (local.length > 0) await upload(local)
-    return unchanged
-  }
-
-  const raw = await provider.readRemoteFile(FILE_NAME, remoteFile.id, syncId, ctx.getSignal())
-  if (!raw) return unchanged
-
-  let remote: LearningTrack[]
-  try {
-    const parsed = JSON.parse(raw)
-    if (!Array.isArray(parsed)) throw new Error('Remote learning tracks payload is not an array')
-    remote = parsed
-  } catch (err) {
-    // Skipping it would download the bad file on every sync and never upload local changes
-    logger.warn(
-      provider.providerId,
-      `Failed to parse ${FILE_NAME}, replacing it with local data:`,
-      err
-    )
-    await upload(await dataManager.getLearningTracks())
-    return unchanged
-  }
-
-  // Read again: a track may have changed while the remote file was downloading
-  local = await dataManager.getLearningTracks()
-  const localById = new Map(local.map((t) => [t.id, t]))
-  const remoteById = new Map(remote.map((t) => [t.id, t]))
-  const merged = reconcileEntries(local, remote, lifecycleTime).map((winner) => {
-    const inputs = [remoteById.get(winner.id), localById.get(winner.id)]
-    return inputs.reduce<LearningTrack>(
-      (track, input) => fillGoalReferences(keepCompletedStages(track, input), input),
-      winner
-    )
+  const { dataManager } = ctx
+  const { changed, merged } = await syncArrayEntity<LearningTrack>(ctx, isDirty, {
+    fileName: FILE_NAME,
+    label: 'learning tracks',
+    readLocal: () => dataManager.getLearningTracks(),
+    merge: (local, remote) => {
+      const localById = new Map(local.map((t) => [t.id, t]))
+      const remoteById = new Map(remote.map((t) => [t.id, t]))
+      return reconcileEntries(local, remote, lifecycleTime).map((winner) => {
+        const inputs = [remoteById.get(winner.id), localById.get(winner.id)]
+        return inputs.reduce<LearningTrack>(
+          (track, input) => fillGoalReferences(keepCompletedStages(track, input), input),
+          winner
+        )
+      })
+    },
+    differs: tracksDiffer,
+    writeLocal: (entries) => dataManager.setLearningTracks(entries)
   })
 
-  const changed = tracksDiffer(merged, local)
-  if (changed) await dataManager.setLearningTracks(merged)
-  if (tracksDiffer(merged, remote)) {
-    await upload(merged)
-  } else {
-    localManifest.files[FILE_NAME] = {
-      fileId: remoteFile.id,
-      remoteModifiedTime: remoteFile.modifiedTime,
-      localTimestamp: maxTime(merged)
+  return {
+    changed,
+    relink: async () => {
+      if (merged) await dataManager.relinkLearningTracks(merged)
     }
   }
-
-  return { changed, relink: () => dataManager.relinkLearningTracks(merged) }
 }

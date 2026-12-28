@@ -104,7 +104,7 @@ it('fingerprints are equal before and after a JSON round trip', () => {
 describe('retrying requests', () => {
   it.each([
     [{ status: 503 }, true],
-    [{ response: { status: 429 } }, true],
+    [{ status: 429 }, true],
     [{ status: 403, reason: 'rateLimitExceeded' }, true],
     [{ status: 403, reason: 'insufficientPermissions' }, false],
     [{ status: 404 }, false],

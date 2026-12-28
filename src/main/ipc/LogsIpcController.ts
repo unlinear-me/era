@@ -1,10 +1,14 @@
 import { capProductiveMinutes } from '@shared/breaks'
 import { findSameWork, mergeSameWork } from '@shared/sessionWork'
-import { ipcMain } from 'electron'
 import { IpcChannels } from '@shared/types/ipc'
 import { type LogEntry } from '@shared/types/log'
 import { localDateStr } from '@shared/date'
-import { isValidDateString, isValidId, handleChannel } from '../platform/ipcSecurity'
+import {
+  isValidDateString,
+  isValidId,
+  handleChannel,
+  removeHandlers
+} from '../platform/ipcSecurity'
 import { logger } from '../platform/logger'
 import type { LogsRepository } from '../repositories/LogsRepository'
 import type { AnalyticsService } from '../services/AnalyticsService'
@@ -91,19 +95,14 @@ export class LogsIpcController {
   }
 
   public destroy(): void {
-    const channels = [
-      IpcChannels.GetLogs,
-      IpcChannels.AppendLog,
-      IpcChannels.GetHeatmap,
-      IpcChannels.GetDayReview
-    ]
-
-    for (const channel of channels) {
-      try {
-        ipcMain.removeHandler(channel)
-      } catch (err) {
-        logger.warn('logs:ipc', `Failed to remove handler for ${channel}:`, err)
-      }
-    }
+    removeHandlers(
+      [
+        IpcChannels.GetLogs,
+        IpcChannels.AppendLog,
+        IpcChannels.GetHeatmap,
+        IpcChannels.GetDayReview
+      ],
+      'logs:ipc'
+    )
   }
 }

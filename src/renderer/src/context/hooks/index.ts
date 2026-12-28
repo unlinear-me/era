@@ -1,5 +1,4 @@
 export * from './useTaskbarBadge'
-export * from './useFocusSessionAudio'
 export * from './useFocusSessionTimer'
 export * from './useSessionGoalSync'
 export * from './useSessionIntervalSync'

@@ -1,6 +1,5 @@
 import { useState, useRef, useEffect, useCallback } from 'react'
-
-type AppTab = 'today' | 'goals' | 'horizons' | 'review' | 'settings'
+import { type AppTab } from '@shared/types/navigation'
 
 interface UseTabNavigationOptions {
   onTabChange?: (tab: AppTab) => void
@@ -17,8 +16,9 @@ interface UseTabNavigationReturn {
 export function useTabNavigation({
   onTabChange
 }: UseTabNavigationOptions = {}): UseTabNavigationReturn {
-  const [tab, setTabState] = useState<AppTab>('today')
-  const [visitedTabs, setVisitedTabs] = useState<Set<string>>(() => new Set(['today']))
+  const [{ tab, visitedTabs }, setNavState] = useState<{ tab: AppTab; visitedTabs: Set<string> }>(
+    () => ({ tab: 'today', visitedTabs: new Set(['today']) })
+  )
   const [triggerAddGoal, setTriggerAddGoal] = useState<number>(0)
 
   const tabRef = useRef<AppTab>(tab)
@@ -31,23 +31,16 @@ export function useTabNavigation({
     onTabChangeRef.current = onTabChange
   }, [onTabChange])
 
-  // Synchronous tab switching that immediately tracks visitedTabs
   const setTab = useCallback((nextTabOrFn: React.SetStateAction<AppTab>) => {
-    setTabState((prev) => {
-      const nextTab = typeof nextTabOrFn === 'function' ? nextTabOrFn(prev) : nextTabOrFn
-      setVisitedTabs((visited) => (visited.has(nextTab) ? visited : new Set(visited).add(nextTab)))
-      return nextTab
+    setNavState((prev) => {
+      const nextTab = typeof nextTabOrFn === 'function' ? nextTabOrFn(prev.tab) : nextTabOrFn
+      if (nextTab === prev.tab && prev.visitedTabs.has(nextTab)) return prev
+      const nextVisited = prev.visitedTabs.has(nextTab)
+        ? prev.visitedTabs
+        : new Set(prev.visitedTabs).add(nextTab)
+      return { tab: nextTab, visitedTabs: nextVisited }
     })
   }, [])
-
-  // Ensure visitedTabs is synchronized on all programmatic, shortcut, or IPC tab transitions
-  const [prevTab, setPrevTab] = useState(tab)
-  if (tab !== prevTab) {
-    setPrevTab(tab)
-    if (!visitedTabs.has(tab)) {
-      setVisitedTabs((prev) => (prev.has(tab) ? prev : new Set(prev).add(tab)))
-    }
-  }
 
   // Single unified effect that notifies onTabChange whenever the active tab changes (skipping initial mount)
   const isFirstMountRef = useRef(true)
@@ -85,18 +78,14 @@ export function useTabNavigation({
 
   // IPC navigation listener
   useEffect(() => {
-    const cleanup = window.api.events.onNavigateTab(
-      (targetTab: 'today' | 'goals' | 'horizons' | 'review' | 'settings') => {
-        if (['today', 'goals', 'horizons', 'review', 'settings'].includes(targetTab)) {
-          setTab(targetTab)
-          if (targetTab === 'goals') {
-            setTriggerAddGoal((prev) => prev + 1)
-          } else {
-            setTriggerAddGoal(0)
-          }
-        }
+    const cleanup = window.api.events.onNavigateTab((targetTab: AppTab) => {
+      setTab(targetTab)
+      if (targetTab === 'goals') {
+        setTriggerAddGoal((prev) => prev + 1)
+      } else {
+        setTriggerAddGoal(0)
       }
-    )
+    })
     return () => {
       cleanup?.()
     }

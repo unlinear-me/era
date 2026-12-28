@@ -115,7 +115,7 @@ beforeEach(() => {
       dataManager: data,
       scheduler,
       getMainWindow: () => main,
-      getDriveSyncManager: () => driveSync,
+      getSyncManager: () => ({ driveSync }),
       syncAfterWrite,
       security
     })

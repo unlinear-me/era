@@ -1,4 +1,5 @@
 import { lazy } from 'react'
+import { type AppTab } from '@shared/types/navigation'
 import { type BreakNudgePayload } from '@shared/types/session'
 import { type Task } from '@shared/types/task'
 import { CommandPalette } from './CommandPalette'
@@ -23,8 +24,8 @@ const OnboardingModal = lazy(() =>
 
 export interface AppModalsProps {
   isMac: boolean
-  tab: 'today' | 'goals' | 'horizons' | 'review' | 'settings'
-  setTab: (tab: 'today' | 'goals' | 'horizons' | 'review' | 'settings') => void
+  tab: AppTab
+  setTab: (tab: AppTab) => void
   todayGoals: Task[]
   nextGoal: Task | undefined
   interval: number

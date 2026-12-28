@@ -50,10 +50,6 @@ export function SettingsPanel({
   onOpenShortcuts
 }: SettingsPanelProps): React.JSX.Element {
   const toast = useToast()
-  const toastRef = useRef(toast)
-  useEffect(() => {
-    toastRef.current = toast
-  }, [toast])
 
   const [isRestoreModalOpen, setIsRestoreModalOpen] = useState(false)
   const [isDeleteDataModalOpen, setIsDeleteDataModalOpen] = useState(false)
@@ -93,11 +89,11 @@ export function SettingsPanel({
 
   const handleOpenGitHubIssues = useCallback(async () => {
     await logger.openGitHubIssue()
-    toastRef.current.info(
+    toast.info(
       'Gmail draft opened & logs folder revealed. You can drag era.log to attach it.',
       'Report Bug'
     )
-  }, [])
+  }, [toast])
 
   const handleDeleteData = useCallback(
     async (deleteBackups: boolean) => {
@@ -107,19 +103,16 @@ export function SettingsPanel({
         if (!res?.success) {
           setIsDeletingData(false)
           setIsDeleteDataModalOpen(false)
-          toastRef.current.error(
-            res?.error || 'Failed to delete data. Please try again.',
-            'Delete Failed'
-          )
+          toast.error(res?.error || 'Failed to delete data. Please try again.', 'Delete Failed')
           return
         }
         if (res.remotePending) {
-          toastRef.current.error(
+          toast.error(
             res.message || 'Some Google Drive data could not be deleted.',
             'Google Drive Not Fully Deleted'
           )
         } else {
-          toastRef.current.success(res.message || 'All data has been deleted.', 'Data Deleted')
+          toast.success(res.message || 'All data has been deleted.', 'Data Deleted')
         }
         setIsDeletingData(false)
         setIsDeleteDataModalOpen(false)
@@ -130,7 +123,7 @@ export function SettingsPanel({
         console.error('Failed to delete data:', error)
         setIsDeletingData(false)
         setIsDeleteDataModalOpen(false)
-        toastRef.current.error(
+        toast.error(
           error instanceof Error
             ? error.message
             : 'An unexpected error occurred while deleting data.',
@@ -138,7 +131,7 @@ export function SettingsPanel({
         )
       }
     },
-    [loadDriveStatus, onSyncComplete, onSettingsSaved]
+    [loadDriveStatus, onSyncComplete, onSettingsSaved, toast]
   )
 
   const pageRef = useRef<HTMLDivElement>(null)

@@ -2,7 +2,12 @@ import { useState, useEffect, useCallback, useRef } from 'react'
 import { type LogEntry, type DayReviewData, type HeatmapData } from '@shared/types/log'
 import { type Task } from '@shared/types/task'
 import { type SyncTarget } from '@shared/types/sync'
-import { type ThemeMode } from '@shared/types/settings'
+import {
+  DEFAULT_DAILY_FOCUS_TARGET_MINUTES,
+  DEFAULT_SESSION_MINUTES,
+  type ThemeMode
+} from '@shared/types/settings'
+import { type AppTab } from '@shared/types/navigation'
 import { shiftDate } from '@shared/date'
 import { hydrateSavedGroupColors, syncGroupColorsFromGoals } from '../lib/groupTheme'
 
@@ -11,7 +16,7 @@ export interface UseAppDataOrchestratorParams {
   selectedDayDateRef: React.MutableRefObject<string>
   checkDateRollover: () => void
   setTheme: (theme: ThemeMode, broadcast?: boolean) => void
-  tab: 'today' | 'goals' | 'horizons' | 'review' | 'settings'
+  tab: AppTab
 }
 
 export interface AppDataOrchestratorResult {
@@ -36,7 +41,7 @@ export interface AppDataOrchestratorResult {
   loadTodayData: () => Promise<void>
   loadReview: () => Promise<void>
   runCoordinatedRefresh: () => Promise<void>
-  tabRef: React.MutableRefObject<'today' | 'goals' | 'horizons' | 'review' | 'settings'>
+  tabRef: React.MutableRefObject<AppTab>
 }
 
 /** Reloads in a row while the user keeps changing tasks during a load. */
@@ -56,8 +61,10 @@ export function useAppDataOrchestrator({
   const [todayGoals, setTodayGoals] = useState<Task[]>([])
   const [todayReview, setTodayReview] = useState<DayReviewData | null>(null)
   const [selectedDayReview, setSelectedDayReview] = useState<DayReviewData | null>(null)
-  const [interval, setInterval_] = useState(45)
-  const [dailyFocusTargetMinutes, setDailyFocusTargetMinutes] = useState(480)
+  const [interval, setInterval_] = useState(DEFAULT_SESSION_MINUTES)
+  const [dailyFocusTargetMinutes, setDailyFocusTargetMinutes] = useState(
+    DEFAULT_DAILY_FOCUS_TARGET_MINUTES
+  )
   const [persistedLoggedMinutesMap, setPersistedLoggedMinutesMap] = useState<
     Record<string, number>
   >({})

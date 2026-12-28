@@ -15,7 +15,8 @@ const CUSTOMIZABLE_GUIDE_IDS = new Set([
   'global-log',
   'global-front',
   'global-add-task',
-  'global-toggle-session'
+  'global-toggle-session',
+  'global-quick-capture'
 ])
 
 /**

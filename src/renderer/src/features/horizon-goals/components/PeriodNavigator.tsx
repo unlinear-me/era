@@ -1,6 +1,6 @@
 import type React from 'react'
 import { currentPeriodKey, formatPeriodLabel } from '@shared/horizonPeriod'
-import type { Horizon } from '@shared/types/horizonGoal'
+import { HORIZON_LABELS, type Horizon } from '@shared/types/horizonGoal'
 import { Button } from '@/components/ui/button'
 import { Icon } from '@/components/ui/icon'
 
@@ -21,6 +21,7 @@ export function PeriodNavigator({
 
   const isCurrent = periodKey === currentPeriodKey(horizon)
   const label = formatPeriodLabel(horizon, periodKey)
+  const horizonText = HORIZON_LABELS[horizon].toLowerCase()
 
   return (
     <div className="flex items-center gap-2">
@@ -28,7 +29,7 @@ export function PeriodNavigator({
         <button
           type="button"
           onClick={() => onShift(-1)}
-          aria-label={`Previous ${horizon}`}
+          aria-label={`Previous ${horizonText}`}
           className="flex h-7 w-7 cursor-pointer items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground"
         >
           <Icon name="chevronLeft" size={14} />
@@ -39,7 +40,7 @@ export function PeriodNavigator({
         <button
           type="button"
           onClick={() => onShift(1)}
-          aria-label={`Next ${horizon}`}
+          aria-label={`Next ${horizonText}`}
           className="flex h-7 w-7 cursor-pointer items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground"
         >
           <Icon name="chevronRight" size={14} />
@@ -48,7 +49,7 @@ export function PeriodNavigator({
 
       {!isCurrent && (
         <Button type="button" variant="ghost" size="sm" onClick={onJumpCurrent} className="h-8">
-          Current {horizon}
+          Current {horizonText}
         </Button>
       )}
     </div>

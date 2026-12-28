@@ -1,7 +1,6 @@
 let sharedAudioCtx: AudioContext | null = null
 let sharedLimiter: DynamicsCompressorNode | null = null
 let activeChimesCount = 0
-const activeChimeTimers = new Set<ReturnType<typeof setTimeout>>()
 
 export function getSharedAudioContext(): AudioContext | null {
   try {
@@ -62,13 +61,11 @@ function decrementActiveChimes(): void {
 }
 
 export function scheduleChimeSuspend(delayMs: number): void {
-  const timer = setTimeout(() => {
-    activeChimeTimers.delete(timer)
+  setTimeout(() => {
     decrementActiveChimes()
     const ctx = getSharedAudioContext()
     if (ctx && ctx.state === 'running' && activeChimesCount === 0) {
       ctx.suspend().catch((err) => console.warn('scheduleChimeSuspend: ctx.suspend failed:', err))
     }
   }, delayMs)
-  activeChimeTimers.add(timer)
 }

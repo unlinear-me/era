@@ -3,7 +3,8 @@ import { Tabs, TabsContent } from './components/ui/tabs'
 import { PageShell } from './components/DashboardLayout'
 import { EraLogo } from './components/EraLogo'
 import { TodayTabView } from './components/TodayTabView'
-import { cn, isFocusLog, isScheduledLater } from './lib/utils'
+import { type AppTab } from '@shared/types/navigation'
+import { cn, isFocusLog, isMacPlatform, isScheduledLater } from './lib/utils'
 import { useTheme } from './lib/theme'
 import { useToast } from './lib/useToast'
 import { FocusSessionProvider } from './context/FocusSessionProvider'
@@ -37,16 +38,9 @@ const SettingsPanel = lazy(() =>
 )
 
 function App(): React.JSX.Element {
-  const isMac = useMemo(
-    () => typeof navigator !== 'undefined' && /Mac|iPhone|iPod|iPad/i.test(navigator.userAgent),
-    []
-  )
+  const isMac = useMemo(() => isMacPlatform(), [])
   const [theme, setTheme] = useTheme()
   const toast = useToast()
-  const toastRef = useRef(toast)
-  useEffect(() => {
-    toastRef.current = toast
-  }, [toast])
 
   const [isShortcutGuideOpen, setIsShortcutGuideOpen] = useState(false)
   const [isCustomizeShortcutsOpen, setIsCustomizeShortcutsOpen] = useState(false)
@@ -58,9 +52,7 @@ function App(): React.JSX.Element {
   const [horizonNavTarget, setHorizonNavTarget] = useState<HorizonNavigationTarget | null>(null)
   const onboardingCheckDoneRef = useRef(false)
   const rolloverHandlerRef = useRef<(() => void) | null>(null)
-  const tabChangeHandlerRef = useRef<
-    ((targetTab: 'today' | 'goals' | 'horizons' | 'review' | 'settings') => Promise<void>) | null
-  >(null)
+  const tabChangeHandlerRef = useRef<((targetTab: AppTab) => Promise<void>) | null>(null)
 
   const {
     todayDateStr,
@@ -110,7 +102,7 @@ function App(): React.JSX.Element {
     logsLength: logs.length,
     todayGoals,
     heatmapData,
-    toastRef,
+    toast,
     setTab,
     setIsShortcutGuideOpen,
     setIsSearchOpen,
@@ -141,7 +133,7 @@ function App(): React.JSX.Element {
     todayGoals,
     setTodayGoals,
     loadTodayData,
-    toastRef,
+    toast,
     setTab,
     setTriggerAddGoal,
     loadHeatmap,
@@ -166,8 +158,7 @@ function App(): React.JSX.Element {
     loadDayReview,
     loadReview,
     handleAddGoal,
-    toast,
-    toastRef
+    toast
   })
 
   useEffect(() => {
@@ -244,7 +235,7 @@ function App(): React.JSX.Element {
     >
       <Tabs
         value={tab}
-        onValueChange={(v) => setTab(v as 'today' | 'goals' | 'horizons' | 'review' | 'settings')}
+        onValueChange={(v) => setTab(v as AppTab)}
         orientation="vertical"
         className="flex h-screen w-screen overflow-hidden bg-background font-sans text-foreground"
       >
@@ -270,10 +261,7 @@ function App(): React.JSX.Element {
         >
           {tabLoading && (
             <div className="absolute top-0 left-0 right-0 z-40 h-0.5 overflow-hidden">
-              <div
-                className="h-full w-1/3 bg-primary/70 rounded-full animate-[shimmer_1s_ease-in-out_infinite]"
-                style={{ animation: 'shimmer 1s ease-in-out infinite' }}
-              />
+              <div className="h-full w-1/3 bg-primary/70 rounded-full animate-[shimmer_1s_ease-in-out_infinite]" />
             </div>
           )}
           <TabsContent

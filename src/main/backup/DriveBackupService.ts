@@ -57,12 +57,13 @@ export class BackupDeleteError extends Error {
   }
 }
 
-export type BackupResult = { success: true; fileName: string } | { success: false; error: string }
+type BackupResult = { success: true; fileName: string } | { success: false; error: string }
 
 /** Keeps dated copies of the database in a visible Google Drive folder. */
 export class DriveBackupService {
   private readonly deps: DriveBackupDependencies
-  private timers: NodeJS.Timeout[] = []
+  private firstCheckTimeout: NodeJS.Timeout | null = null
+  private checkInterval: NodeJS.Timeout | null = null
   private queue: Promise<unknown> = Promise.resolve()
   private running = 0
   private lastError: string | null = null
@@ -75,12 +76,19 @@ export class DriveBackupService {
   public start(): void {
     this.stop()
     const check = (): void => void this.backupIfDue()
-    this.timers = [setTimeout(check, FIRST_CHECK_MS), setInterval(check, CHECK_INTERVAL_MS)]
+    this.firstCheckTimeout = setTimeout(check, FIRST_CHECK_MS)
+    this.checkInterval = setInterval(check, CHECK_INTERVAL_MS)
   }
 
   public stop(): void {
-    this.timers.forEach((t) => clearTimeout(t))
-    this.timers = []
+    if (this.firstCheckTimeout) {
+      clearTimeout(this.firstCheckTimeout)
+      this.firstCheckTimeout = null
+    }
+    if (this.checkInterval) {
+      clearInterval(this.checkInterval)
+      this.checkInterval = null
+    }
   }
 
   /** Forgets what is known about the previous connection. */
@@ -190,7 +198,6 @@ export class DriveBackupService {
         )
       })
       onDataUpdated?.(target)
-      onDataUpdated?.()
       const after = await syncFully()
       return { success: true, counts, syncError: after.success ? undefined : after.error }
     } catch (err) {

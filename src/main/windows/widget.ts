@@ -40,7 +40,7 @@ export function showWidgetWindow(): void {
 }
 
 export function initWidgetWindow(
-  mainWindow?: BrowserWindow | (() => BrowserWindow | null),
+  mainWindow?: () => BrowserWindow | null,
   options?: WidgetOptions
 ): BrowserWindow | null {
   if (mainWindow) setWidgetMainWindow(mainWindow)

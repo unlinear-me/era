@@ -1,5 +1,6 @@
 import { useCallback, useRef } from 'react'
 import { type AppSettings } from '@shared/types/settings'
+import { type AppTab } from '@shared/types/navigation'
 import { type GoalType, type Task } from '@shared/types/task'
 import { type useToast } from '@/lib/useToast'
 import { isScheduledLater } from '@/lib/utils'
@@ -11,7 +12,7 @@ export interface UseAppShellHandlersParams {
   hasUserSelectedDateRef: React.MutableRefObject<boolean>
   selectedDayDateRef: React.MutableRefObject<string>
   setSelectedDayDate: (date: string) => void
-  setTab: (tab: 'today' | 'goals' | 'horizons' | 'review' | 'settings') => void
+  setTab: (tab: AppTab) => void
   setTabLoading: (loading: boolean) => void
   setTriggerAddGoal: React.Dispatch<React.SetStateAction<number>>
   setInterval_: (mins: number) => void
@@ -30,13 +31,10 @@ export interface UseAppShellHandlersParams {
     goalType?: GoalType
   ) => Promise<unknown>
   toast: ReturnType<typeof useToast>
-  toastRef: React.MutableRefObject<ReturnType<typeof useToast>>
 }
 
 export interface UseAppShellHandlersResult {
-  handleTabChange: (
-    targetTab: 'today' | 'goals' | 'horizons' | 'review' | 'settings'
-  ) => Promise<void>
+  handleTabChange: (targetTab: AppTab) => Promise<void>
   handleDayClick: (dateStr: string) => Promise<void>
   handleReviewDateChange: (date: string) => Promise<void>
   handleQuickCapture: (title: string) => Promise<void>
@@ -66,13 +64,12 @@ export function useAppShellHandlers({
   loadDayReview,
   loadReview,
   handleAddGoal,
-  toast,
-  toastRef
+  toast
 }: UseAppShellHandlersParams): UseAppShellHandlersResult {
   const tabChangeSeqRef = useRef(0)
 
   const handleTabChange = useCallback(
-    async (targetTab: 'today' | 'goals' | 'horizons' | 'review' | 'settings') => {
+    async (targetTab: AppTab) => {
       if (targetTab !== 'goals') setTriggerAddGoal(0)
       const seq = ++tabChangeSeqRef.current
 
@@ -97,22 +94,12 @@ export function useAppShellHandlers({
     [loadTodayData, loadReview, setTriggerAddGoal, setTabLoading]
   )
 
-  const handleDayClick = useCallback(
+  const handleSelectDate = useCallback(
     async (dateStr: string): Promise<void> => {
       hasUserSelectedDateRef.current = dateStr !== getTodayStr()
       selectedDayDateRef.current = dateStr
       setSelectedDayDate(dateStr)
       await loadDayReview(dateStr)
-    },
-    [loadDayReview, hasUserSelectedDateRef, selectedDayDateRef, setSelectedDayDate, getTodayStr]
-  )
-
-  const handleReviewDateChange = useCallback(
-    async (date: string): Promise<void> => {
-      hasUserSelectedDateRef.current = date !== getTodayStr()
-      selectedDayDateRef.current = date
-      setSelectedDayDate(date)
-      await loadDayReview(date)
     },
     [loadDayReview, hasUserSelectedDateRef, selectedDayDateRef, setSelectedDayDate, getTodayStr]
   )
@@ -129,13 +116,13 @@ export function useAppShellHandlers({
     async (title: string) => {
       try {
         await handleAddGoal(title, undefined, undefined, undefined, undefined, 'planned')
-        toastRef.current.success(`"${title}" is in your plan.`, 'Task added')
+        toast.success(`"${title}" is in your plan.`, 'Task added')
       } catch (err) {
         console.error('App: failed to add task from search:', err)
-        toastRef.current.error('Could not add the task.', 'Try again')
+        toast.error('Could not add the task.', 'Try again')
       }
     },
-    [handleAddGoal, toastRef]
+    [handleAddGoal, toast]
   )
 
   const handleSettingsSaved = useCallback(async () => {
@@ -149,11 +136,8 @@ export function useAppShellHandlers({
     }
   }, [setInterval_])
 
-  const handleSyncComplete = useCallback(async () => {
-    await loadTodayData()
-  }, [loadTodayData])
-
-  const handleIntervalChange = useCallback((n: number) => setInterval_(n), [setInterval_])
+  const handleSyncComplete = loadTodayData
+  const handleIntervalChange = setInterval_
 
   const handleOpenTask = useCallback(
     (task: Task) => {
@@ -215,8 +199,8 @@ export function useAppShellHandlers({
 
   return {
     handleTabChange,
-    handleDayClick,
-    handleReviewDateChange,
+    handleDayClick: handleSelectDate,
+    handleReviewDateChange: handleSelectDate,
     handleQuickCapture,
     handleCreatePlannedTask,
     handleSettingsSaved,

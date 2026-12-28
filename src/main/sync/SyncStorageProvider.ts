@@ -17,11 +17,7 @@ export interface SyncStorageProvider {
   readonly providerId: 'google-drive' | string
   readonly name: string
 
-  isConfigured(): boolean
   isConnected(): boolean
-
-  connect(credentialsOrPath?: string): Promise<{ success: boolean; error?: string } | boolean>
-  disconnect(): Promise<unknown>
 
   /** Identifies the account behind the store: the same for every device signed in to it. */
   getAccountId(syncId?: number): Promise<string>

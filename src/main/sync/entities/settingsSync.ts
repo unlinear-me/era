@@ -39,7 +39,7 @@ export async function syncSettingsFile(ctx: SyncContext, shouldSync: boolean): P
   const remoteFile = ctx.remoteFiles.find((f) => f.name === FILE_NAME)
 
   const record = (fileId?: string, remoteModifiedTime?: string): void => {
-    localManifest.files[FILE_NAME] = { fileId, remoteModifiedTime, localTimestamp: 0 }
+    localManifest.files[FILE_NAME] = { fileId, remoteModifiedTime }
   }
   const upload = async (): Promise<void> => {
     const shared = toSharedSettings(scheduler.getSettings())

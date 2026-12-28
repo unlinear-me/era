@@ -1,5 +1,6 @@
 import { createHash, createPublicKey, verify } from 'crypto'
 import fs from 'fs'
+import { GITHUB_REPO } from '@shared/config'
 import type { GitHubAsset } from './updateTypes'
 
 /**
@@ -31,8 +32,8 @@ export function isSafeAssetName(name: string): boolean {
 
 export function isTrustedDownloadUrl(
   rawUrl: string,
-  owner: string = 'unlinear-me',
-  repo: string = 'era'
+  owner: string = GITHUB_REPO.owner,
+  repo: string = GITHUB_REPO.repo
 ): boolean {
   try {
     const url = new URL(rawUrl)

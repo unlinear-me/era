@@ -11,14 +11,7 @@ import { type LogsRepository } from '../repositories/LogsRepository'
 import { type SettingsRepository } from '../repositories/SettingsRepository'
 import { logger } from '../platform/logger'
 import { focusMinutesOf } from '@shared/logMinutes'
-
-const DATE_RE = /^\d{4}-\d{2}-\d{2}$/
-
-function assertValidDate(date: string, label = 'date'): void {
-  if (!DATE_RE.test(date)) {
-    throw new Error(`Invalid ${label}: "${date}" — expected YYYY-MM-DD`)
-  }
-}
+import { assertValidDate, DATE_RE } from '@shared/date'
 
 /** The focus minutes an entry counts, as `focusMinutesOf()` reads them. Keep the two in line. */
 export const ENTRY_MINUTES_SQL = `(CASE

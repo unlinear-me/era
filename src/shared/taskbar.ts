@@ -1,4 +1,11 @@
 import { type SessionTimerPayload } from '@shared/types/session'
+import { getPauseClockStart } from '@shared/sessionWork'
+
+/** Elapsed paused seconds, excluding time the app was closed. */
+function getPausedSeconds(payload: SessionTimerPayload): number | null {
+  if (!payload.pauseStartEpoch || payload.pauseStartEpoch <= 0) return null
+  return Math.max(0, Math.floor((Date.now() - getPauseClockStart(payload)) / 1000))
+}
 
 /**
  * Formats seconds into MM:SS or HH:MM:SS
@@ -54,8 +61,8 @@ export function formatTaskbarTitle(payload: SessionTimerPayload): string {
   const taskName = payload.goalTitle?.trim() || 'Focusing'
 
   if (payload.isPaused) {
-    if (payload.pauseStartEpoch && payload.pauseStartEpoch > 0) {
-      const pauseSec = Math.max(0, Math.floor((Date.now() - payload.pauseStartEpoch) / 1000))
+    const pauseSec = getPausedSeconds(payload)
+    if (pauseSec !== null) {
       const pauseTimeStr = formatSecondsForTaskbar(pauseSec)
       const taskTimeStr = formatSecondsForTaskbar(Math.max(0, payload.secondsRemaining))
       return `[Pause ${pauseTimeStr}] ${taskName} (${taskTimeStr} left) | era`
@@ -87,8 +94,8 @@ export function formatTaskbarThumbnailTooltip(payload: SessionTimerPayload): str
   const taskName = payload.goalTitle?.trim() || 'Focus session'
 
   if (payload.isPaused) {
-    if (payload.pauseStartEpoch && payload.pauseStartEpoch > 0) {
-      const pauseSec = Math.max(0, Math.floor((Date.now() - payload.pauseStartEpoch) / 1000))
+    const pauseSec = getPausedSeconds(payload)
+    if (pauseSec !== null) {
       return `Paused: ${formatHumanDuration(pauseSec)} · ${taskName} (${durationStr} left)`
     }
     return `Paused: ${taskName} (${durationStr} left)`
@@ -120,8 +127,8 @@ export function formatTrayTooltip(payload: SessionTimerPayload, nextPromptText?:
   const taskName = payload.goalTitle?.trim() || 'Focus Session'
 
   if (payload.isPaused) {
-    if (payload.pauseStartEpoch && payload.pauseStartEpoch > 0) {
-      const pauseSec = Math.max(0, Math.floor((Date.now() - payload.pauseStartEpoch) / 1000))
+    const pauseSec = getPausedSeconds(payload)
+    if (pauseSec !== null) {
       return `Pause: ${formatSecondsForTaskbar(pauseSec)} · ${taskName} (${timeStr} remaining)`
     }
     return `Focus Paused: ${timeStr} remaining - ${taskName}`

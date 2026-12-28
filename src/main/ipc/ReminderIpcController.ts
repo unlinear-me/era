@@ -1,29 +1,27 @@
 import { ipcMain, powerMonitor } from 'electron'
 import { IpcChannels } from '@shared/types/ipc'
 import { type ReminderStatus } from '@shared/types/session'
+import { DEFAULT_SNOOZE_MINUTES } from '@shared/types/session'
 import { hidePromptWindow, showPromptWindow } from '../windows/prompt'
+import { removeHandlers } from '../platform/ipcSecurity'
 import { logger } from '../platform/logger'
 import type { ReminderScheduler } from '../scheduler/scheduler'
 
 export interface ReminderIpcDependencies {
   scheduler: ReminderScheduler
-  hidePromptWindow?: () => void
-  showPromptWindow?: () => void
   security: {
-    assertSenderIsMainWindowOrPrompt?: (
-      event: Electron.IpcMainInvokeEvent | Electron.IpcMainEvent
-    ) => void
     assertSenderIsAppWindow: (event: Electron.IpcMainInvokeEvent | Electron.IpcMainEvent) => void
   }
 }
 
+const REMINDER_INVOKE_CHANNELS = [
+  IpcChannels.RemindGetStatus,
+  IpcChannels.GetSystemIdleSeconds
+] as const
+
 export class ReminderIpcController {
   private deps: ReminderIpcDependencies
-  private snoozeHandler: ((event: Electron.IpcMainEvent, minutes?: number) => void) | null = null
-  private submitHandler: ((event: Electron.IpcMainEvent) => void) | null = null
-  private showPromptHandler: ((event: Electron.IpcMainEvent) => void) | null = null
-  private sessionEndHandler: ((event: Electron.IpcMainEvent) => void) | null = null
-  private hidePromptHandler: ((event: Electron.IpcMainEvent) => void) | null = null
+  private unsubscribers: Array<() => void> = []
 
   constructor(deps: ReminderIpcDependencies) {
     this.deps = deps
@@ -31,115 +29,70 @@ export class ReminderIpcController {
 
   public register(): void {
     const { scheduler, security } = this.deps
-    const hidePrompt = this.deps.hidePromptWindow ?? hidePromptWindow
-    const showPrompt = this.deps.showPromptWindow ?? showPromptWindow
 
     this.unregister()
 
-    const assertAuthorizedApp = (
-      event: Electron.IpcMainInvokeEvent | Electron.IpcMainEvent
+    const addListener = <A extends unknown[]>(
+      channel: IpcChannels,
+      handler: (event: Electron.IpcMainEvent, ...args: A) => void
     ): void => {
-      security.assertSenderIsAppWindow(event)
+      const wrapped = (event: Electron.IpcMainEvent, ...args: A): void => {
+        security.assertSenderIsAppWindow(event)
+        handler(event, ...args)
+      }
+      ipcMain.on(channel, wrapped)
+      this.unsubscribers.push(() => {
+        try {
+          ipcMain.removeListener(channel, wrapped)
+        } catch (err) {
+          logger.warn('reminder:ipc', `Failed to remove ${channel} listener:`, err)
+        }
+      })
     }
 
-    this.snoozeHandler = (event, minutes?: number) => {
-      assertAuthorizedApp(event)
-      scheduler.snooze(typeof minutes === 'number' && minutes > 0 ? minutes : 5)
-      hidePrompt()
-    }
+    addListener(IpcChannels.RemindSnooze, (_event, minutes?: number) => {
+      scheduler.snooze(
+        typeof minutes === 'number' && minutes > 0 ? minutes : DEFAULT_SNOOZE_MINUTES
+      )
+      hidePromptWindow()
+    })
 
-    this.submitHandler = (event) => {
-      assertAuthorizedApp(event)
+    addListener(IpcChannels.RemindSubmit, () => {
       scheduler.resetBlockAndTimer({ keepSession: true })
-      hidePrompt()
-    }
+      hidePromptWindow()
+    })
 
-    this.showPromptHandler = (event) => {
-      assertAuthorizedApp(event)
+    addListener(IpcChannels.PromptShow, () => {
       scheduler.notifyPromptTriggered()
-      showPrompt()
-    }
+      showPromptWindow()
+    })
 
-    this.sessionEndHandler = (event) => {
-      assertAuthorizedApp(event)
+    addListener(IpcChannels.PromptSessionEnd, () => {
       scheduler.promptSessionEnd()
-    }
+    })
 
-    this.hidePromptHandler = (event) => {
-      security.assertSenderIsAppWindow(event)
+    addListener(IpcChannels.PromptHide, () => {
       scheduler.notifyPromptHidden()
-      hidePrompt()
-    }
-
-    ipcMain.on(IpcChannels.RemindSnooze, this.snoozeHandler)
-    ipcMain.on(IpcChannels.RemindSubmit, this.submitHandler)
-    ipcMain.on(IpcChannels.PromptShow, this.showPromptHandler)
-    ipcMain.on(IpcChannels.PromptSessionEnd, this.sessionEndHandler)
-    ipcMain.on(IpcChannels.PromptHide, this.hidePromptHandler)
+      hidePromptWindow()
+    })
 
     ipcMain.handle(IpcChannels.RemindGetStatus, (event): ReminderStatus => {
-      assertAuthorizedApp(event)
+      security.assertSenderIsAppWindow(event)
       return scheduler.getStatus()
     })
 
     ipcMain.handle(IpcChannels.GetSystemIdleSeconds, (event): number => {
-      assertAuthorizedApp(event)
+      security.assertSenderIsAppWindow(event)
       return powerMonitor.getSystemIdleTime()
     })
   }
 
   public unregister(): void {
-    if (this.showPromptHandler) {
-      try {
-        ipcMain.removeListener(IpcChannels.PromptShow, this.showPromptHandler)
-      } catch (err) {
-        logger.warn('reminder:ipc', 'Failed to remove PromptShow listener:', err)
-      }
-      this.showPromptHandler = null
+    for (const unsubscribe of this.unsubscribers) {
+      unsubscribe()
     }
+    this.unsubscribers = []
 
-    if (this.sessionEndHandler) {
-      try {
-        ipcMain.removeListener(IpcChannels.PromptSessionEnd, this.sessionEndHandler)
-      } catch (err) {
-        logger.warn('reminder:ipc', 'Failed to remove PromptSessionEnd listener:', err)
-      }
-      this.sessionEndHandler = null
-    }
-
-    if (this.hidePromptHandler) {
-      try {
-        ipcMain.removeListener(IpcChannels.PromptHide, this.hidePromptHandler)
-      } catch (err) {
-        logger.warn('reminder:ipc', 'Failed to remove PromptHide listener:', err)
-      }
-      this.hidePromptHandler = null
-    }
-
-    if (this.snoozeHandler) {
-      try {
-        ipcMain.removeListener(IpcChannels.RemindSnooze, this.snoozeHandler)
-      } catch (err) {
-        logger.warn('reminder:ipc', 'Failed to remove RemindSnooze listener:', err)
-      }
-      this.snoozeHandler = null
-    }
-
-    if (this.submitHandler) {
-      try {
-        ipcMain.removeListener(IpcChannels.RemindSubmit, this.submitHandler)
-      } catch (err) {
-        logger.warn('reminder:ipc', 'Failed to remove RemindSubmit listener:', err)
-      }
-      this.submitHandler = null
-    }
-
-    for (const channel of [IpcChannels.RemindGetStatus, IpcChannels.GetSystemIdleSeconds]) {
-      try {
-        ipcMain.removeHandler(channel)
-      } catch (err) {
-        logger.warn('reminder:ipc', `Failed to remove ${channel} handler:`, err)
-      }
-    }
+    removeHandlers(REMINDER_INVOKE_CHANNELS, 'reminder:ipc')
   }
 }

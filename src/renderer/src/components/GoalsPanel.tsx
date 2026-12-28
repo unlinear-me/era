@@ -1,6 +1,7 @@
 import { useCallback, useLayoutEffect, useMemo, useRef, useState, memo } from 'react'
 import { type Task } from '@shared/types/task'
 import { useToast } from '../lib/useToast'
+import { isMacPlatform } from '../lib/utils'
 import { type GroupColorId } from '../lib/groupTheme'
 import type { GoalsPanelProps } from './goals/types'
 import { GoalsToolbar } from './goals/GoalsToolbar'
@@ -156,10 +157,7 @@ function GoalsPanelComponent({
     onOpenAmbiguityGate
   })
 
-  const isMac = useMemo(
-    () => typeof navigator !== 'undefined' && /Mac|iPhone|iPod|iPad/i.test(navigator.userAgent),
-    []
-  )
+  const isMac = useMemo(() => isMacPlatform(), [])
   const shortcutLabel = isMac ? '⌘N' : 'Ctrl+N'
 
   const openAddForm = useCallback((): void => {
@@ -200,7 +198,6 @@ function GoalsPanelComponent({
     announcement
   } = useGoalsDragDrop({
     dailyGoals,
-    processedGoalsByColumn,
     groupByTag,
     selectedGoalIds,
     setSelectedGoalIds,

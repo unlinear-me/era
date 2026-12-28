@@ -3,6 +3,7 @@ import path from 'path'
 import os from 'os'
 import { type spawn } from 'child_process'
 import { app } from 'electron'
+import { GITHUB_REPO } from '@shared/config'
 import { logger } from '../platform/logger'
 import { type UpdateState, type InstallUpdateOptions } from '@shared/types/updater'
 import { type CleanCacheResult } from '@shared/types/logging'
@@ -79,8 +80,8 @@ export class UpdateService {
 
   private getOwnerAndRepo(): { owner: string; repo: string } {
     return {
-      owner: this.deps.owner || 'unlinear-me',
-      repo: this.deps.repo || 'era'
+      owner: this.deps.owner || GITHUB_REPO.owner,
+      repo: this.deps.repo || GITHUB_REPO.repo
     }
   }
 
@@ -255,7 +256,7 @@ export class UpdateService {
         fetchFn: this.deps.fetchFn || fetch,
         signal,
         onProgress: (progress) => {
-          this.state.progress = progress
+          this.state = { ...this.state, progress }
           try {
             this.deps.broadcast?.(IpcChannels.UpdateDownloadProgress, progress)
           } catch (err) {

@@ -4,7 +4,7 @@ import {
   formatPeriodLabel,
   getContainingPeriodKey
 } from '@shared/horizonPeriod'
-import { HORIZON_LABELS, type Horizon, type HorizonGoal } from '@shared/types/horizonGoal'
+import { HORIZONS, HORIZON_LABELS, type Horizon, type HorizonGoal } from '@shared/types/horizonGoal'
 
 export interface ParentOption {
   goal: HorizonGoal
@@ -64,18 +64,15 @@ export function groupGoalsForLinkPicker(
   allGoals: HorizonGoal[],
   currentKeys: Record<Horizon, string>
 ): { horizon: Horizon; label: string; goals: HorizonGoal[] }[] {
-  const order: Horizon[] = ['week', 'month', 'year', 'decade', 'life']
-  return order
-    .map((horizon) => {
-      const goals = allGoals
-        .filter((g) => !g.deletedAt && g.horizon === horizon)
-        .sort((a, b) => {
-          const aCur = a.periodKey === currentKeys[horizon]
-          const bCur = b.periodKey === currentKeys[horizon]
-          if (aCur !== bCur) return aCur ? -1 : 1
-          return b.periodKey.localeCompare(a.periodKey) || a.title.localeCompare(b.title)
-        })
-      return { horizon, label: HORIZON_LABELS[horizon], goals }
-    })
-    .filter((group) => group.goals.length > 0)
+  return HORIZONS.map((horizon) => {
+    const goals = allGoals
+      .filter((g) => !g.deletedAt && g.horizon === horizon)
+      .sort((a, b) => {
+        const aCur = a.periodKey === currentKeys[horizon]
+        const bCur = b.periodKey === currentKeys[horizon]
+        if (aCur !== bCur) return aCur ? -1 : 1
+        return b.periodKey.localeCompare(a.periodKey) || a.title.localeCompare(b.title)
+      })
+    return { horizon, label: HORIZON_LABELS[horizon], goals }
+  }).filter((group) => group.goals.length > 0)
 }

@@ -1,6 +1,6 @@
 import type { SyncDirtyTargets, SyncTarget } from '@shared/types/sync'
 
-class DirtySet {
+export class DirtySet {
   public readonly logDates: Set<string>
   public readonly goalDates: Set<string>
   public settings: boolean

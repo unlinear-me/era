@@ -1,5 +1,6 @@
 import type React from 'react'
 import { useState, useEffect, useLayoutEffect, useRef, useCallback } from 'react'
+import { DEFAULT_DAILY_FOCUS_TARGET_MINUTES } from '@shared/types/settings'
 import { type Task } from '@shared/types/task'
 import { type ReminderStatus, type SessionTimerPayload } from '@shared/types/session'
 import { type SyncTarget } from '@shared/types/sync'
@@ -20,9 +21,10 @@ export function TaskbarWidget(): React.JSX.Element {
   // Focus on an in-progress task without a running timer, counted from the check-in block's start
   const [taskFocusSeconds, setTaskFocusSeconds] = useState<number>(0)
   const [todayProductiveMinutes, setTodayProductiveMinutes] = useState<number>(0)
-  const [dailyFocusTargetMinutes, setDailyFocusTargetMinutes] = useState<number>(480)
+  const [dailyFocusTargetMinutes, setDailyFocusTargetMinutes] = useState<number>(
+    DEFAULT_DAILY_FOCUS_TARGET_MINUTES
+  )
 
-  const targetEpochRef = useRef<number>(0)
   const emptyInProgressStartEpochRef = useRef<number>(0)
   const dailyGoalsRef = useRef<Task[]>([])
   const sessionRef = useRef<SessionTimerPayload | null>(session)
@@ -105,33 +107,29 @@ export function TaskbarWidget(): React.JSX.Element {
   }, [])
 
   const fetchStatus = useCallback(async (): Promise<void> => {
-    try {
-      const status = await window.api.scheduler.getStatus()
-      reminderStatusRef.current = status
-      setReminderStatus(status)
-      void fetchTodayMinutes()
-      void fetchGoals()
-      void fetchSession()
-      void fetchDailyTarget()
-      checkDayRollover()
-      if (status?.nextPromptTime) {
-        targetEpochRef.current = new Date(status.nextPromptTime).getTime()
-      }
-    } catch (err) {
-      console.warn('TaskbarWidget: Failed to fetch reminder status:', err)
-    }
-  }, [fetchGoals, fetchSession, fetchDailyTarget, checkDayRollover, fetchTodayMinutes])
+    await fetchReminderStatus()
+    void fetchTodayMinutes()
+    void fetchGoals()
+    void fetchSession()
+    void fetchDailyTarget()
+    checkDayRollover()
+  }, [
+    fetchReminderStatus,
+    fetchGoals,
+    fetchSession,
+    fetchDailyTarget,
+    checkDayRollover,
+    fetchTodayMinutes
+  ])
 
   useEffect(() => {
     const initialTimer = window.setTimeout(() => {
       void fetchStatus()
-      void fetchSession()
     }, 0)
 
     const onVisibilityStatus = (): void => {
       if (!document.hidden) {
         void fetchStatus()
-        void fetchSession()
         checkDayRollover()
       }
     }

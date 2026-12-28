@@ -9,7 +9,10 @@ test('creates linked year and week goals, links a daily task, checks rollup, car
 
   // Navigate to Horizons and create a Year goal
   await era.goTo('Horizons')
-  await page.getByRole('tab', { name: 'Year' }).click()
+  await expect(page.getByRole('tab', { name: '30 Years', exact: true })).toBeVisible()
+  await expect(page.getByRole('tab', { name: 'Half-year', exact: true })).toBeVisible()
+  await expect(page.getByRole('tab', { name: 'Quarter', exact: true })).toBeVisible()
+  await page.getByRole('tab', { name: 'Year', exact: true }).click()
   await page.getByRole('button', { name: 'New goal' }).click()
   await page.getByRole('textbox', { name: 'Goal title' }).fill('Ship era v2')
   await page.getByRole('button', { name: 'Add goal' }).click()

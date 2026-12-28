@@ -1,8 +1,9 @@
 import { clsx, type ClassValue } from 'clsx'
 import { twMerge } from 'tailwind-merge'
-import { shiftDate, localDateStr } from '@shared/date'
-import { type LogEntry } from '@shared/types/log'
+import { DAY_MS, shiftDate, localDateStr } from '@shared/date'
+import { type HeatmapBreakdown, type LogEntry } from '@shared/types/log'
 import { focusMinutesOf } from '@shared/logMinutes'
+import { formatSecondsForTaskbar } from '@shared/taskbar'
 
 export function cn(...inputs: ClassValue[]): string {
   return twMerge(clsx(inputs))
@@ -29,65 +30,48 @@ export function formatTime(iso?: string, fallback = '--'): string {
   return new Date(iso).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
 }
 
-export function formatSeconds(totalSeconds: number): string {
-  const safeSec = Math.max(0, Math.floor(totalSeconds))
-  const hours = Math.floor(safeSec / 3600)
-  const minutes = Math.floor((safeSec % 3600) / 60)
-  const seconds = safeSec % 60
+export const formatSeconds = formatSecondsForTaskbar
 
-  const mStr = String(minutes).padStart(2, '0')
-  const sStr = String(seconds).padStart(2, '0')
-
-  if (hours > 0) {
-    return `${hours}:${mStr}:${sStr}`
-  }
-  return `${mStr}:${sStr}`
+export function isMacPlatform(): boolean {
+  return typeof navigator !== 'undefined' && /mac/i.test(navigator.userAgent)
 }
 
 export function formatTime12h(timeStr: string): string {
-  try {
-    const [hStr, mStr] = timeStr.split(':')
-    const h = parseInt(hStr, 10)
-    const m = parseInt(mStr, 10)
-    if (isNaN(h) || isNaN(m)) return timeStr
-    const period = h >= 12 ? 'PM' : 'AM'
-    const h12 = h % 12 === 0 ? 12 : h % 12
-    const mm = String(m).padStart(2, '0')
-    return `${h12}:${mm} ${period}`
-  } catch {
-    return timeStr
-  }
+  const [hStr, mStr] = timeStr.split(':')
+  const h = parseInt(hStr, 10)
+  const m = parseInt(mStr, 10)
+  if (isNaN(h) || isNaN(m)) return timeStr
+  const period = h >= 12 ? 'PM' : 'AM'
+  const h12 = h % 12 === 0 ? 12 : h % 12
+  const mm = String(m).padStart(2, '0')
+  return `${h12}:${mm} ${period}`
 }
 
 export function formatDeadlineBadge(deadline?: string | null): string {
   if (!deadline) return ''
-  try {
-    const hasTime = deadline.includes('T') && deadline.length > 10
-    const [datePart, timePart] = deadline.includes('T') ? deadline.split('T') : [deadline, null]
-    const [y, m, d] = datePart.split('-').map(Number)
-    if (!y || !m || !d) return deadline
+  const hasTime = deadline.includes('T') && deadline.length > 10
+  const [datePart, timePart] = deadline.includes('T') ? deadline.split('T') : [deadline, null]
+  const [y, m, d] = datePart.split('-').map(Number)
+  if (!y || !m || !d) return deadline
 
-    const dateObj = new Date(y, m - 1, d)
-    const nowYear = new Date().getFullYear()
-    const dayOffset = Math.round((dateObj.getTime() - new Date().setHours(0, 0, 0, 0)) / 86_400_000)
-    const relative: Record<number, string> = { [-1]: 'Yesterday', 0: 'Today', 1: 'Tomorrow' }
-    const dateFormatted =
-      relative[dayOffset] ??
-      dateObj.toLocaleDateString(undefined, {
-        month: 'short',
-        day: 'numeric',
-        year: dateObj.getFullYear() !== nowYear ? 'numeric' : undefined
-      })
+  const dateObj = new Date(y, m - 1, d)
+  const nowYear = new Date().getFullYear()
+  const dayOffset = Math.round((dateObj.getTime() - new Date().setHours(0, 0, 0, 0)) / DAY_MS)
+  const relative: Record<number, string> = { [-1]: 'Yesterday', 0: 'Today', 1: 'Tomorrow' }
+  const dateFormatted =
+    relative[dayOffset] ??
+    dateObj.toLocaleDateString(undefined, {
+      month: 'short',
+      day: 'numeric',
+      year: dateObj.getFullYear() !== nowYear ? 'numeric' : undefined
+    })
 
-    if (hasTime && timePart) {
-      const cleanTime = timePart.slice(0, 5)
-      const formattedTime = formatTime12h(cleanTime)
-      return `${dateFormatted}, ${formattedTime}`
-    }
-    return dateFormatted
-  } catch {
-    return deadline
+  if (hasTime && timePart) {
+    const cleanTime = timePart.slice(0, 5)
+    const formattedTime = formatTime12h(cleanTime)
+    return `${dateFormatted}, ${formattedTime}`
   }
+  return dateFormatted
 }
 
 /** Reads as a phrase, for example "Overdue since yesterday" or "Overdue since Nov 23". */
@@ -108,16 +92,11 @@ export function isScheduledLater(
 
 export function isDeadlineOverdue(deadline?: string | null, isDone?: boolean): boolean {
   if (!deadline || isDone) return false
-  try {
-    if (deadline.includes('T') && deadline.length > 10) {
-      const d = new Date(deadline)
-      return !isNaN(d.getTime()) && d < new Date()
-    }
-    const today = localDateStr(new Date())
-    return deadline < today
-  } catch {
-    return false
+  if (deadline.includes('T') && deadline.length > 10) {
+    const d = new Date(deadline)
+    return !isNaN(d.getTime()) && d < new Date()
   }
+  return deadline < localDateStr(new Date())
 }
 
 interface StreakStats {
@@ -127,19 +106,12 @@ interface StreakStats {
 }
 
 export function calculateStreakStats(
-  heatmapData: Record<string, number | { focusMinutes?: number }>,
+  heatmapData: Record<string, HeatmapBreakdown | { focusMinutes?: number }>,
   todayDateStr: string,
   minMinutes: number
 ): StreakStats {
-  const qualifyingMinutes = (val: unknown): number => {
-    let minutes: number
-    if (typeof val === 'number') {
-      minutes = val
-    } else if (val && typeof val === 'object' && 'focusMinutes' in val) {
-      minutes = Number((val as { focusMinutes?: number }).focusMinutes) || 0
-    } else {
-      return 0
-    }
+  const qualifyingMinutes = (val: { focusMinutes?: number } | undefined): number => {
+    const minutes = Number(val?.focusMinutes) || 0
     return minutes >= minMinutes ? minutes : 0
   }
 
@@ -173,8 +145,6 @@ export function calculateStreakStats(
     for (let i = 0; i < sorted.length; i++) {
       if (i === 0) {
         tempStreak = 1
-      } else if (sorted[i] === sorted[i - 1]) {
-        continue
       } else if (shiftDate(sorted[i - 1], 1) === sorted[i]) {
         tempStreak++
       } else {
@@ -190,6 +160,10 @@ export function calculateStreakStats(
 /** Breaks are logged next to focus time but never count as focus sessions. */
 export function isFocusLog(log: { activityType?: string }): boolean {
   return log.activityType !== 'break'
+}
+
+export function isBreakLog(log: { activityType?: string }): boolean {
+  return log.activityType === 'break'
 }
 
 /** Focus entries with time in them: how many, their average and the longest, in minutes. */

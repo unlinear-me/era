@@ -22,10 +22,6 @@ export function TrashArchiveModal({
   onGoalRestored
 }: TrashArchiveModalProps): React.JSX.Element | null {
   const toast = useToast()
-  const toastRef = useRef(toast)
-  useEffect(() => {
-    toastRef.current = toast
-  }, [toast])
 
   const [deletedGoals, setDeletedGoals] = useState<Task[]>([])
   const [totalCount, setTotalCount] = useState(0)
@@ -37,22 +33,25 @@ export function TrashArchiveModal({
   const [goalToDeletePermanently, setGoalToDeletePermanently] = useState<Task | null>(null)
   const [isDeleting, setIsDeleting] = useState(false)
 
-  const loadDeletedGoals = useCallback(async (query?: string) => {
-    setIsLoading(true)
-    try {
-      const q = typeof query === 'string' ? query.trim() || undefined : undefined
-      const res = q
-        ? await window.api.goals.getDeleted(PAGE_SIZE, 0, q)
-        : await window.api.goals.getDeleted(PAGE_SIZE, 0)
-      setDeletedGoals(res.goals)
-      setTotalCount(res.totalCount)
-    } catch (err) {
-      console.error('Failed to load deleted goals:', err)
-      toastRef.current.error('Could not load trash items.')
-    } finally {
-      setIsLoading(false)
-    }
-  }, [])
+  const loadDeletedGoals = useCallback(
+    async (query?: string) => {
+      setIsLoading(true)
+      try {
+        const q = typeof query === 'string' ? query.trim() || undefined : undefined
+        const res = q
+          ? await window.api.goals.getDeleted(PAGE_SIZE, 0, q)
+          : await window.api.goals.getDeleted(PAGE_SIZE, 0)
+        setDeletedGoals(res.goals)
+        setTotalCount(res.totalCount)
+      } catch (err) {
+        console.error('Failed to load deleted goals:', err)
+        toast.error('Could not load trash items.')
+      } finally {
+        setIsLoading(false)
+      }
+    },
+    [toast]
+  )
 
   const handleLoadMore = async (): Promise<void> => {
     if (isLoadingMore || deletedGoals.length >= totalCount) return
@@ -70,7 +69,7 @@ export function TrashArchiveModal({
       setTotalCount(res.totalCount)
     } catch (err) {
       console.error('Failed to load more deleted goals:', err)
-      toastRef.current.error('Could not load more trash items.')
+      toast.error('Could not load more trash items.')
     } finally {
       setIsLoadingMore(false)
     }
@@ -347,7 +346,7 @@ export function TrashArchiveModal({
           ) : (
             filteredGoals.map((goal) => {
               const groupTheme = goal.groupColor
-                ? getGroupTheme((goal.groupColor as GroupColorId) || 'slate')
+                ? getGroupTheme(goal.groupColor as GroupColorId)
                 : null
               const isRestoring = restoringId === goal.id
 

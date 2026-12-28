@@ -1,4 +1,5 @@
 import { type BrowserWindow, ipcMain } from 'electron'
+import { DATE_RE } from '@shared/date'
 import { type IpcInvokeMap } from '@shared/ipcContract'
 import { type SessionTimerPayload } from '@shared/types/session'
 import { logger } from './logger'
@@ -55,6 +56,16 @@ export function handleChannel<C extends keyof IpcInvokeMap>(
       throw err
     }
   })
+}
+
+export function removeHandlers(channels: readonly string[], tag: string): void {
+  for (const channel of channels) {
+    try {
+      ipcMain.removeHandler(channel)
+    } catch (err) {
+      logger.warn(tag, `Failed to remove handler for ${channel}:`, err)
+    }
+  }
 }
 
 type IpcEvent = Electron.IpcMainInvokeEvent | Electron.IpcMainEvent
@@ -167,10 +178,8 @@ export function isValidSessionTimerPayload(payload: unknown): payload is Session
   return true
 }
 
-const DATE_REGEX = /^\d{4}-\d{2}-\d{2}$/
-
 export function isValidDateString(date: unknown): date is string {
-  if (typeof date !== 'string' || !DATE_REGEX.test(date)) return false
+  if (typeof date !== 'string' || !DATE_RE.test(date)) return false
   const d = new Date(date)
   if (isNaN(d.getTime())) return false
   const [year, month, day] = date.split('-').map(Number)

@@ -14,7 +14,6 @@ import {
 
 export interface UseGoalsDragDropProps {
   dailyGoals: Task[]
-  processedGoalsByColumn: Record<ColumnId, Task[]>
   groupByTag: boolean
   selectedGoalIds: Set<string>
   setSelectedGoalIds: React.Dispatch<React.SetStateAction<Set<string>>>
@@ -49,7 +48,6 @@ export interface UseGoalsDragDropReturn {
 
 export function useGoalsDragDrop({
   dailyGoals,
-  processedGoalsByColumn,
   groupByTag,
   selectedGoalIds,
   setSelectedGoalIds,
@@ -100,11 +98,6 @@ export function useGoalsDragDrop({
   useEffect(() => {
     dailyGoalsRef.current = dailyGoals
   }, [dailyGoals])
-
-  const processedGoalsRef = useRef(processedGoalsByColumn)
-  useEffect(() => {
-    processedGoalsRef.current = processedGoalsByColumn
-  }, [processedGoalsByColumn])
 
   const getFullGoalsForColumn = useCallback((col: ColumnId, excludeIds?: string[]): Task[] => {
     const targetStatus = COLUMNS.find((c) => c.id === col)?.status || 'planned'

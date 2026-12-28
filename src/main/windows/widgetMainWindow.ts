@@ -2,16 +2,22 @@ import { type BrowserWindow } from 'electron'
 import { logger } from '../platform/logger'
 import { ensureWidgetTopmost, isWidgetActive, widgetState } from './widgetState'
 
-let mainWindowRef: BrowserWindow | null = null
 let getMainWindowRef: (() => BrowserWindow | null) | null = null
-
 let boundMainWindow: BrowserWindow | null = null
-let onBlurListener: (() => void) | null = null
-let onMinimizeListener: (() => void) | null = null
-let onHideListener: (() => void) | null = null
-let onFocusListener: (() => void) | null = null
-let onShowListener: (() => void) | null = null
-let onRestoreListener: (() => void) | null = null
+
+const TOPMOST_EVENTS = ['blur', 'focus', 'show', 'restore'] as const
+const VISIBILITY_EVENTS = ['minimize', 'hide'] as const
+
+const handleTopmostEvent = (): void => {
+  ensureWidgetTopmost({ moveTop: true })
+}
+
+const handleVisibilityEvent = (): void => {
+  if (widgetState.window && !widgetState.window.isDestroyed() && isWidgetActive()) {
+    ensureWidgetTopmost({ moveTop: true })
+    widgetState.window.showInactive()
+  }
+}
 
 export function rebindWidgetMainWindow(newMain?: BrowserWindow | null): void {
   const targetWin =
@@ -25,23 +31,11 @@ export function rebindWidgetMainWindow(newMain?: BrowserWindow | null): void {
 
   if (boundMainWindow && !boundMainWindow.isDestroyed()) {
     try {
-      if (onBlurListener) {
-        boundMainWindow.removeListener('blur', onBlurListener)
+      for (const event of TOPMOST_EVENTS) {
+        boundMainWindow.removeListener(event as 'blur', handleTopmostEvent)
       }
-      if (onMinimizeListener) {
-        boundMainWindow.removeListener('minimize', onMinimizeListener)
-      }
-      if (onHideListener) {
-        boundMainWindow.removeListener('hide', onHideListener)
-      }
-      if (onFocusListener) {
-        boundMainWindow.removeListener('focus', onFocusListener)
-      }
-      if (onShowListener) {
-        boundMainWindow.removeListener('show', onShowListener)
-      }
-      if (onRestoreListener) {
-        boundMainWindow.removeListener('restore', onRestoreListener)
+      for (const event of VISIBILITY_EVENTS) {
+        boundMainWindow.removeListener(event as 'hide', handleVisibilityEvent)
       }
     } catch (err) {
       logger.debug(
@@ -53,50 +47,20 @@ export function rebindWidgetMainWindow(newMain?: BrowserWindow | null): void {
   }
 
   boundMainWindow = null
-  onBlurListener = null
-  onMinimizeListener = null
-  onHideListener = null
-  onFocusListener = null
-  onShowListener = null
-  onRestoreListener = null
 
   if (targetWin && !targetWin.isDestroyed()) {
-    onBlurListener = () => ensureWidgetTopmost({ moveTop: true })
-    onMinimizeListener = () => {
-      if (widgetState.window && !widgetState.window.isDestroyed() && isWidgetActive()) {
-        ensureWidgetTopmost({ moveTop: true })
-        widgetState.window.showInactive()
-      }
+    for (const event of TOPMOST_EVENTS) {
+      targetWin.on(event as 'blur', handleTopmostEvent)
     }
-    onHideListener = () => {
-      if (widgetState.window && !widgetState.window.isDestroyed() && isWidgetActive()) {
-        ensureWidgetTopmost({ moveTop: true })
-        widgetState.window.showInactive()
-      }
+    for (const event of VISIBILITY_EVENTS) {
+      targetWin.on(event as 'hide', handleVisibilityEvent)
     }
-    onFocusListener = () => ensureWidgetTopmost({ moveTop: true })
-    onShowListener = () => ensureWidgetTopmost({ moveTop: true })
-    onRestoreListener = () => ensureWidgetTopmost({ moveTop: true })
-
-    targetWin.on('blur', onBlurListener)
-    targetWin.on('minimize', onMinimizeListener)
-    targetWin.on('hide', onHideListener)
-    targetWin.on('focus', onFocusListener)
-    targetWin.on('show', onShowListener)
-    targetWin.on('restore', onRestoreListener)
     boundMainWindow = targetWin
   }
 }
 
-export function setWidgetMainWindow(
-  mainWindow: BrowserWindow | (() => BrowserWindow | null)
-): void {
-  if (typeof mainWindow === 'function') {
-    getMainWindowRef = mainWindow
-  } else {
-    mainWindowRef = mainWindow
-    getMainWindowRef = () => mainWindowRef
-  }
+export function setWidgetMainWindow(mainWindow: () => BrowserWindow | null): void {
+  getMainWindowRef = mainWindow
   rebindWidgetMainWindow(getActiveMainWindowInternal())
 }
 
@@ -109,7 +73,7 @@ function getActiveMainWindowInternal(): BrowserWindow | null {
       logger.debug('main:widget', 'Failed resolving main window from getMainWindowRef:', err)
     }
   }
-  return mainWindowRef && !mainWindowRef.isDestroyed() ? mainWindowRef : null
+  return null
 }
 
 export function getActiveMainWindow(): BrowserWindow | null {

@@ -1,6 +1,6 @@
 import { type LogEntry } from '@shared/types/log'
 import { type Task } from '@shared/types/task'
-import { cn } from './utils'
+import { cn, isBreakLog } from './utils'
 import { getGroupTheme, getPreferredGroupColor } from './groupTheme'
 
 interface LogThemeConfig {
@@ -11,11 +11,7 @@ interface LogThemeConfig {
 }
 
 export const getLogThemeConfig = (log: LogEntry, goals?: Task[]): LogThemeConfig => {
-  // 1. Break -> Red
-  const isBreak =
-    log.activityType === 'break' ||
-    (log.activityType !== 'productive' && /\bbreak\b/i.test(log.text || ''))
-  if (isBreak) {
+  if (isBreakLog(log)) {
     return {
       bar: 'bg-apple-red',
       badge: 'text-apple-red bg-apple-red/10 border-apple-red/20',
@@ -24,18 +20,7 @@ export const getLogThemeConfig = (log: LogEntry, goals?: Task[]): LogThemeConfig
     }
   }
 
-  // 2. Associated with a task/goal -> Task color scheme
-  let taskGoal: Task | undefined = undefined
-  if (goals && goals.length > 0) {
-    if (log.goalId) {
-      taskGoal = goals.find((g) => g.id === log.goalId)
-    }
-    if (!taskGoal && log.goalTitle) {
-      taskGoal = goals.find(
-        (g) => g.title.trim().toLowerCase() === log.goalTitle?.trim().toLowerCase()
-      )
-    }
-  }
+  const taskGoal = log.goalId ? goals?.find((g) => g.id === log.goalId) : undefined
 
   const groupTag = taskGoal?.groupTag
   const groupColor =

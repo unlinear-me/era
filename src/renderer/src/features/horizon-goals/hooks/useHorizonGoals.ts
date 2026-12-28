@@ -37,8 +37,11 @@ export function useHorizonGoals(): UseHorizonGoalsResult {
   const [horizon, setHorizon] = useState<Horizon>('week')
   const [periodByHorizon, setPeriodByHorizon] = useState<Record<Horizon, string>>(() => ({
     life: 'life',
+    thirty_years: currentPeriodKey('thirty_years'),
     decade: currentPeriodKey('decade'),
     year: currentPeriodKey('year'),
+    half_year: currentPeriodKey('half_year'),
+    quarter: currentPeriodKey('quarter'),
     month: currentPeriodKey('month'),
     week: currentPeriodKey('week')
   }))

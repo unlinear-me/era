@@ -13,7 +13,7 @@ export function HorizonSwitcher({ active, onChange }: HorizonSwitcherProps): Rea
     <div
       role="tablist"
       aria-label="Goal horizon"
-      className="inline-flex items-center gap-1 rounded-xl border border-border/60 bg-surface/60 p-1"
+      className="inline-flex flex-wrap items-center gap-1 rounded-xl border border-border/60 bg-surface/60 p-1"
     >
       {HORIZON_DISPLAY_ORDER.map((horizon) => {
         const isActive = horizon === active

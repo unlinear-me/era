@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback, useRef } from 'react'
+import { useState, useEffect, useCallback } from 'react'
 import { type BackupRecoveryCounts, type DriveStatus } from '@shared/types/sync'
 import { useToast } from '@/lib/useToast'
 
@@ -24,10 +24,6 @@ export function useDriveSettings({
   onSyncComplete
 }: UseDriveSettingsOptions): UseDriveSettingsResult {
   const toast = useToast()
-  const toastRef = useRef(toast)
-  useEffect(() => {
-    toastRef.current = toast
-  }, [toast])
 
   const [driveStatus, setDriveStatus] = useState<DriveStatus>({
     isConnected: false,
@@ -71,36 +67,30 @@ export function useDriveSettings({
 
   const handleDriveConnect = async (): Promise<void> => {
     if (!driveStatus.isConfigured) {
-      toastRef.current.error(
-        'Google Drive credentials are not set to connect.',
-        'Credentials Not Set'
-      )
+      toast.error('Google Drive credentials are not set to connect.', 'Credentials Not Set')
       return
     }
     try {
       const res = await window.api.sync.driveConnect()
       if (res.success) {
         await loadDriveStatus()
-        toastRef.current.success('Connected to Google Drive successfully.', 'Account Connected')
+        toast.success('Connected to Google Drive successfully.', 'Account Connected')
         setTimeout(() => {
           void loadDriveStatus()
         }, 1200)
       } else {
-        toastRef.current.error(
-          res.error || 'Google Drive could not be connected.',
-          'Connection Failed'
-        )
+        toast.error(res.error || 'Google Drive could not be connected.', 'Connection Failed')
       }
     } catch (err) {
       console.error('SettingsPanel: Google Drive connect error:', err)
-      toastRef.current.error('Google Drive could not be connected.', 'Connection Failed')
+      toast.error('Google Drive could not be connected.', 'Connection Failed')
     }
   }
 
   const handleDriveDisconnect = async (): Promise<void> => {
     await window.api.sync.driveDisconnect()
     await loadDriveStatus()
-    toastRef.current.info('Disconnected from Google Drive.', 'Account Disconnected')
+    toast.info('Disconnected from Google Drive.', 'Account Disconnected')
   }
 
   const handleDriveSyncNow = async (): Promise<void> => {
@@ -109,13 +99,13 @@ export function useDriveSettings({
       const res = await window.api.sync.driveSyncNow()
       if (res.success) {
         await onSyncComplete()
-        toastRef.current.success('Activity logs and goals are up to date.', 'Sync Complete')
+        toast.success('Activity logs and goals are up to date.', 'Sync Complete')
       } else {
-        toastRef.current.error(res.error || 'Synchronization failed.', 'Sync Failed')
+        toast.error(res.error || 'Synchronization failed.', 'Sync Failed')
       }
     } catch (e) {
       console.error('SettingsPanel: Google Drive sync now error:', e)
-      toastRef.current.error(String(e), 'Sync Error')
+      toast.error(String(e), 'Sync Error')
     } finally {
       void loadDriveStatus()
     }
@@ -126,7 +116,7 @@ export function useDriveSettings({
     try {
       await window.api.settings.patch({ cloudBackupEnabled: enabled })
     } catch (err) {
-      toastRef.current.error(String(err), 'Setting Not Saved')
+      toast.error(String(err), 'Setting Not Saved')
     } finally {
       void loadDriveStatus()
     }
@@ -139,28 +129,28 @@ export function useDriveSettings({
       const result = await window.api.logs.downloadDatabase()
       if (result && result.canceled) return false
       if (result && result.success) {
-        toastRef.current.success('SQLite database downloaded successfully.', 'Download Complete')
+        toast.success('SQLite database downloaded successfully.', 'Download Complete')
         return true
       }
       if (result && result.error) {
-        toastRef.current.error(String(result.error), 'Download Failed')
+        toast.error(String(result.error), 'Download Failed')
         return false
       }
-      toastRef.current.success('SQLite database downloaded.', 'Download Complete')
+      toast.success('SQLite database downloaded.', 'Download Complete')
       return true
     } catch (e) {
       console.error('SettingsPanel: Database download error:', e)
-      toastRef.current.error(String(e), 'Download Failed')
+      toast.error(String(e), 'Download Failed')
       return false
     } finally {
       setIsDownloadingDb(false)
     }
-  }, [isDownloadingDb])
+  }, [isDownloadingDb, toast])
 
   const handleUploadDatabaseToDrive = useCallback(async (): Promise<boolean> => {
     if (isUploadingToDrive) return false
     if (!driveStatus.isConnected) {
-      toastRef.current.error(
+      toast.error(
         'Google Drive is not connected. Please connect Google Drive first.',
         'Upload Failed'
       )
@@ -170,27 +160,27 @@ export function useDriveSettings({
     try {
       const result = await window.api.logs.uploadDatabaseToDrive()
       if (result && result.success) {
-        toastRef.current.success(
+        toast.success(
           `Database snapshot uploaded to Google Drive (${result.fileName || 'backup'}).`,
           'Upload Complete'
         )
         return true
       }
       if (result && result.error) {
-        toastRef.current.error(String(result.error), 'Upload Failed')
+        toast.error(String(result.error), 'Upload Failed')
         return false
       }
-      toastRef.current.error('Failed to upload database to Google Drive.', 'Upload Failed')
+      toast.error('Failed to upload database to Google Drive.', 'Upload Failed')
       return false
     } catch (e) {
       console.error('SettingsPanel: Upload database to Google Drive error:', e)
-      toastRef.current.error(String(e), 'Upload Failed')
+      toast.error(String(e), 'Upload Failed')
       return false
     } finally {
       setIsUploadingToDrive(false)
       void loadDriveStatus()
     }
-  }, [isUploadingToDrive, driveStatus.isConnected, loadDriveStatus])
+  }, [isUploadingToDrive, driveStatus.isConnected, loadDriveStatus, toast])
 
   const handleRestored = async (
     counts: BackupRecoveryCounts,
@@ -199,9 +189,9 @@ export function useDriveSettings({
     const total = Object.values(counts).reduce((sum, n) => sum + n, 0)
     await onSyncComplete()
     await loadDriveStatus()
-    toastRef.current.success(`${total} item${total === 1 ? '' : 's'} restored.`, 'Restore Complete')
+    toast.success(`${total} item${total === 1 ? '' : 's'} restored.`, 'Restore Complete')
     if (syncError) {
-      toastRef.current.info(
+      toast.info(
         'Your other devices will receive the restored items with the next sync.',
         'Sync Pending'
       )

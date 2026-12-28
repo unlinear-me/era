@@ -1,14 +1,8 @@
 import type Database from 'better-sqlite3'
 import { type Task } from '@shared/types/task'
-import { localDateStr } from '@shared/date'
+import { assertValidDate, localDateStr } from '@shared/date'
 
-const DATE_RE = /^\d{4}-\d{2}-\d{2}$/
-
-export function assertValidDate(date: string, label = 'date'): void {
-  if (!DATE_RE.test(date)) {
-    throw new Error(`Invalid ${label}: "${date}" — expected YYYY-MM-DD`)
-  }
-}
+export { assertValidDate }
 
 export interface DailyGoalsDirtyCallbacks {
   markDirtyGoalDate: (date: string) => void
@@ -27,7 +21,6 @@ export interface DailyGoalsStatements {
   upsertDailyGoal: Database.Statement
   relinkCarriedGoal: Database.Statement
   updateDailyGoal: Database.Statement
-  deleteDailyGoal: Database.Statement
   markCarriedDailyGoal: Database.Statement
   deleteGoal: Database.Statement
   deleteGoalById: Database.Statement
@@ -180,11 +173,6 @@ export function createDailyGoalsStatements(db: Database.Database): DailyGoalsSta
         horizonGoalId = @horizonGoalId,
         goalType = @goalType
       WHERE id = @id
-    `),
-    deleteDailyGoal: db.prepare(`
-      UPDATE daily_goals
-      SET deletedAt = ?, updatedAt = ?
-      WHERE date = ? AND deletedAt IS NULL
     `),
     markCarriedDailyGoal: db.prepare(`
       UPDATE daily_goals
