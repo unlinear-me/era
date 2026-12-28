@@ -4,9 +4,11 @@ import type Database from 'better-sqlite3'
 import { type LogEntry } from '@shared/types/log'
 import { type AppSettings } from '@shared/types/settings'
 import { type Task } from '@shared/types/task'
+import { type HorizonGoal } from '@shared/types/horizonGoal'
 import { type LearningTrack } from '@shared/types/learning'
 import { logger } from '../platform/logger'
-import { parseJsonList } from '../repositories/LogsRepository'
+import { mapLogRow } from '../repositories/LogsRepository'
+import { mapHorizonGoalRow, type RawHorizonGoalRow } from '../repositories/horizonGoalRow'
 import { selectExpiredBackups } from './retention'
 
 export interface ExportPayload {
@@ -15,6 +17,7 @@ export interface ExportPayload {
   settings: AppSettings
   logs: LogEntry[]
   dailyGoals: Task[]
+  horizonGoals: HorizonGoal[]
   learningTracks: LearningTrack[]
   groupColors: Record<string, string>
 }
@@ -198,20 +201,7 @@ export async function exportAllData(context: ExportContext): Promise<ExportPaylo
   const logRows = context.db
     .prepare('SELECT * FROM logs ORDER BY date ASC, timestamp ASC')
     .all() as (LogEntry & { activityType: string | null })[]
-  const allLogs: LogEntry[] = logRows.map((r) => ({
-    ...r,
-    activityType: (r.activityType || undefined) as LogEntry['activityType'],
-    startedAt: r.startedAt ?? undefined,
-    endedAt: r.endedAt ?? undefined,
-    goalId: r.goalId ?? undefined,
-    goalTitle: r.goalTitle ?? undefined,
-    goalIds: parseJsonList((r as Record<string, unknown>).goalIds),
-    goalTitles: parseJsonList((r as Record<string, unknown>).goalTitles),
-    note: r.note ?? undefined,
-    durationMinutes: r.durationMinutes ?? undefined,
-    productiveMinutes: r.productiveMinutes ?? undefined,
-    updatedAt: r.updatedAt ?? undefined
-  }))
+  const allLogs: LogEntry[] = logRows.map((r) => mapLogRow(r))
 
   const goalRows = context.db
     .prepare(
@@ -222,10 +212,13 @@ export async function exportAllData(context: ExportContext): Promise<ExportPaylo
     .all() as (Task & { sortOrder: number | null })[]
   const allDailyGoals: Task[] = goalRows.map((r) => context.mapGoalRow(r))
 
-  const [learningTracks, groupColors] = await Promise.all([
-    context.getLearningTracks(),
-    Promise.resolve(context.getGroupColors())
-  ])
+  const horizonGoalRows = context.db
+    .prepare('SELECT * FROM horizon_goals ORDER BY horizon ASC, periodKey ASC, sortOrder ASC')
+    .all() as RawHorizonGoalRow[]
+  const allHorizonGoals: HorizonGoal[] = horizonGoalRows.map(mapHorizonGoalRow)
+
+  const learningTracks = await context.getLearningTracks()
+  const groupColors = context.getGroupColors()
 
   const rawSettings = context.getSettings()
   const sanitizedSettings: AppSettings = { ...rawSettings }
@@ -235,11 +228,12 @@ export async function exportAllData(context: ExportContext): Promise<ExportPaylo
   }
 
   return {
-    version: 4,
+    version: 1,
     exportedAt: new Date().toISOString(),
     settings: sanitizedSettings,
     logs: allLogs,
     dailyGoals: allDailyGoals,
+    horizonGoals: allHorizonGoals,
     learningTracks,
     groupColors
   }

@@ -1,17 +1,26 @@
-import { ipcMain } from 'electron'
 import { IpcChannels } from '@shared/types/ipc'
-import { type InstallUpdateOptions } from '@shared/types/updater'
-import { logger } from '../platform/logger'
+import { handleChannel, removeHandlers } from '../platform/ipcSecurity'
 import type { UpdateService } from '../services/UpdateService'
 
 export interface UpdateIpcDependencies {
   updateService: UpdateService
   security: {
     assertSenderIsMainWindow: (event: Electron.IpcMainInvokeEvent | Electron.IpcMainEvent) => void
+    assertSenderIsMainWindowOrPrompt: (
+      event: Electron.IpcMainInvokeEvent | Electron.IpcMainEvent
+    ) => void
     assertSenderIsAppWindow: (event: Electron.IpcMainInvokeEvent | Electron.IpcMainEvent) => void
   }
   isQuitting?: () => boolean
 }
+
+const UPDATE_CHANNELS = [
+  IpcChannels.UpdateGetState,
+  IpcChannels.UpdateCheck,
+  IpcChannels.UpdateDownload,
+  IpcChannels.UpdateCancelDownload,
+  IpcChannels.UpdateInstall
+] as const
 
 export class UpdateIpcController {
   private deps: UpdateIpcDependencies
@@ -25,82 +34,34 @@ export class UpdateIpcController {
 
     this.destroy()
 
-    ipcMain.handle(IpcChannels.UpdateGetState, (event) => {
-      try {
-        if (!isQuitting?.()) {
-          security.assertSenderIsAppWindow(event)
-        }
-      } catch (err) {
-        logger.warn('ipc:security', 'Rejected unauthorized UpdateGetState request:', err)
-        throw err
-      }
-      return updateService.getState()
-    })
+    const assertNotQuitting = (): void => {
+      if (isQuitting?.()) throw new Error('Application is shutting down')
+    }
 
-    ipcMain.handle(IpcChannels.UpdateCheck, async (event) => {
-      try {
-        if (!isQuitting?.()) {
-          security.assertSenderIsMainWindow(event)
-        }
-      } catch (err) {
-        logger.warn('ipc:security', 'Rejected unauthorized UpdateCheck request:', err)
-        throw err
-      }
+    handleChannel(IpcChannels.UpdateGetState, 'app', security, () => updateService.getState())
+
+    handleChannel(IpcChannels.UpdateCheck, 'main', security, async () => {
+      assertNotQuitting()
       return await updateService.checkForUpdates()
     })
 
-    ipcMain.handle(IpcChannels.UpdateDownload, async (event) => {
-      try {
-        if (!isQuitting?.()) {
-          security.assertSenderIsMainWindow(event)
-        }
-      } catch (err) {
-        logger.warn('ipc:security', 'Rejected unauthorized UpdateDownload request:', err)
-        throw err
-      }
+    handleChannel(IpcChannels.UpdateDownload, 'main', security, async () => {
+      assertNotQuitting()
       return await updateService.downloadUpdate()
     })
 
-    ipcMain.handle(IpcChannels.UpdateCancelDownload, async (event) => {
-      try {
-        if (!isQuitting?.()) {
-          security.assertSenderIsMainWindow(event)
-        }
-      } catch (err) {
-        logger.warn('ipc:security', 'Rejected unauthorized UpdateCancelDownload request:', err)
-        throw err
-      }
+    handleChannel(IpcChannels.UpdateCancelDownload, 'main', security, async () => {
+      assertNotQuitting()
       return await updateService.cancelDownload()
     })
 
-    ipcMain.handle(IpcChannels.UpdateInstall, async (event, options?: InstallUpdateOptions) => {
-      try {
-        if (!isQuitting?.()) {
-          security.assertSenderIsMainWindow(event)
-        }
-      } catch (err) {
-        logger.warn('ipc:security', 'Rejected unauthorized UpdateInstall request:', err)
-        throw err
-      }
+    handleChannel(IpcChannels.UpdateInstall, 'main', security, async (_event, options) => {
+      assertNotQuitting()
       return await updateService.installUpdate(options)
     })
   }
 
   public destroy(): void {
-    const channels = [
-      IpcChannels.UpdateGetState,
-      IpcChannels.UpdateCheck,
-      IpcChannels.UpdateDownload,
-      IpcChannels.UpdateCancelDownload,
-      IpcChannels.UpdateInstall
-    ]
-
-    for (const channel of channels) {
-      try {
-        ipcMain.removeHandler(channel)
-      } catch (err) {
-        logger.warn('ipc:updater', `Failed to remove handler for ${channel}:`, err)
-      }
-    }
+    removeHandlers(UPDATE_CHANNELS, 'ipc:updater')
   }
 }

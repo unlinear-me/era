@@ -58,7 +58,7 @@ export function initDatabaseSchema(db: Database.Database): void {
 
     CREATE TABLE IF NOT EXISTS horizon_goals (
       id TEXT PRIMARY KEY NOT NULL,
-      horizon TEXT NOT NULL CHECK(horizon IN ('week', 'month', 'year', 'decade', 'life')),
+      horizon TEXT NOT NULL CHECK(horizon IN ('week', 'month', 'quarter', 'half_year', 'year', 'decade', 'thirty_years', 'life')),
       periodKey TEXT NOT NULL,
       title TEXT NOT NULL DEFAULT '',
       note TEXT,

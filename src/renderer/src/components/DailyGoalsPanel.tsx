@@ -12,7 +12,8 @@ import {
   formatDeadlineBadge,
   formatMinutes,
   formatOverdueBadge,
-  isDeadlineOverdue
+  isDeadlineOverdue,
+  isMacPlatform
 } from '../lib/utils'
 import { getGroupTheme, getLearningStageTheme, getPreferredGroupColor } from '../lib/groupTheme'
 
@@ -365,7 +366,7 @@ function DailyGoalsPanelComponent({
             >
               <Icon name="plus" size={16} />
               <span className="flex-1">Add a task</span>
-              <kbd className="text-[12px]">{/Mac/.test(navigator.platform) ? '⌘N' : 'Ctrl N'}</kbd>
+              <kbd className="text-[12px]">{isMacPlatform() ? '⌘N' : 'Ctrl N'}</kbd>
             </button>
           )}
         </div>

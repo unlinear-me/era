@@ -1,4 +1,5 @@
 import { type SyncAccountRecord, type SyncManifest } from './syncUtils'
+import { DirtySet } from './DirtyTracker'
 import { logger } from '../platform/logger'
 import { type SyncTarget } from '@shared/types/sync'
 import type { DataManager } from '../db/dataManager'
@@ -53,12 +54,7 @@ export class SyncEngine {
   private syncDebounceTimer: NodeJS.Timeout | null = null
   private pollingIntervalId: NodeJS.Timeout | null = null
 
-  public dirtyLogDates = new Set<string>()
-  public dirtyGoalDates = new Set<string>()
-  public dirtySettings = false
-  public dirtyPurged = false
-  public dirtyLearning = false
-  public dirtyHorizonGoals = false
+  public readonly dirty = new DirtySet()
 
   constructor(options: SyncEngineOptions) {
     this.dataManager = options.dataManager
@@ -69,12 +65,8 @@ export class SyncEngine {
   }
 
   private isSyncActive(syncId: number): boolean {
-    try {
-      this.checkSyncActive(syncId)
-      return true
-    } catch {
-      return false
-    }
+    if (this.syncAbortController?.signal.aborted) return false
+    return syncId === this.currentSyncId
   }
 
   public checkSyncActive(syncId?: number): void {
@@ -87,14 +79,7 @@ export class SyncEngine {
   }
 
   public scheduleSyncAfterWrite(target?: SyncTarget): void {
-    if (target) {
-      target.logDates?.forEach((d) => this.dirtyLogDates.add(d))
-      target.goalDates?.forEach((d) => this.dirtyGoalDates.add(d))
-      if (target.syncSettings) this.dirtySettings = true
-      if (target.syncPurged) this.dirtyPurged = true
-      if (target.syncLearning) this.dirtyLearning = true
-      if (target.syncHorizonGoals) this.dirtyHorizonGoals = true
-    }
+    if (target) this.dirty.add(target)
 
     if (this.syncDebounceTimer) clearTimeout(this.syncDebounceTimer)
     this.syncDebounceTimer = setTimeout(() => {
@@ -205,13 +190,7 @@ export class SyncEngine {
    * a restore), so polling and focus syncs upload them too.
    */
   private takeDataManagerChanges(): void {
-    const pending = this.dataManager.consumeDirtySyncTargets(this.provider.providerId)
-    pending.logDates.forEach((d) => this.dirtyLogDates.add(d))
-    pending.goalDates.forEach((d) => this.dirtyGoalDates.add(d))
-    if (pending.syncSettings) this.dirtySettings = true
-    if (pending.syncPurged) this.dirtyPurged = true
-    if (pending.syncLearning) this.dirtyLearning = true
-    if (pending.syncHorizonGoals) this.dirtyHorizonGoals = true
+    this.dirty.add(this.dataManager.consumeDirtySyncTargets(this.provider.providerId))
   }
 
   private async executeSync(options?: {
@@ -234,23 +213,14 @@ export class SyncEngine {
     this.takeDataManagerChanges()
 
     if (isIncremental) {
-      logDatesToSync = Array.from(this.dirtyLogDates)
-      this.dirtyLogDates.clear()
-
-      goalDatesToSync = Array.from(this.dirtyGoalDates)
-      this.dirtyGoalDates.clear()
-
-      syncSettings = this.dirtySettings
-      this.dirtySettings = false
-
-      syncPurged = this.dirtyPurged
-      this.dirtyPurged = false
-
-      syncLearning = this.dirtyLearning
-      this.dirtyLearning = false
-
-      shouldSyncHorizonGoals = this.dirtyHorizonGoals
-      this.dirtyHorizonGoals = false
+      const snapshot = this.dirty.toTargets()
+      this.dirty.clear()
+      logDatesToSync = snapshot.logDates
+      goalDatesToSync = snapshot.goalDates
+      syncSettings = snapshot.syncSettings
+      syncPurged = snapshot.syncPurged
+      syncLearning = snapshot.syncLearning
+      shouldSyncHorizonGoals = snapshot.syncHorizonGoals
     }
 
     try {
@@ -355,7 +325,7 @@ export class SyncEngine {
       await learningResult.relink()
       const dedupedDates = await this.dataManager.removeDuplicateRevisions()
       if (dedupedDates.length > 0) {
-        dedupedDates.forEach((d) => this.dirtyGoalDates.add(d))
+        this.dirty.add({ goalDates: dedupedDates })
         this.hasPendingSync = true // upload the removals right after this run
       }
 
@@ -363,9 +333,11 @@ export class SyncEngine {
       const logsResult = await syncDatedEntity(ctx, logsEntity, logDatesToSync)
 
       // The files of dates that entries moved away from may still list them: upload right after
-      goalsResult.vacatedDates.forEach((d) => this.dirtyGoalDates.add(d))
-      logsResult.vacatedDates.forEach((d) => this.dirtyLogDates.add(d))
       if (goalsResult.vacatedDates.length > 0 || logsResult.vacatedDates.length > 0) {
+        this.dirty.add({
+          goalDates: goalsResult.vacatedDates,
+          logDates: logsResult.vacatedDates
+        })
         this.hasPendingSync = true
       }
 
@@ -404,12 +376,14 @@ export class SyncEngine {
       if (!isIncremental) this.needsFullSync = true
       // Also when interrupted: the changes this run took are still not uploaded
       if (isIncremental) {
-        logDatesToSync.forEach((d) => this.dirtyLogDates.add(d))
-        goalDatesToSync.forEach((d) => this.dirtyGoalDates.add(d))
-        if (syncSettings) this.dirtySettings = true
-        if (syncPurged) this.dirtyPurged = true
-        if (syncLearning) this.dirtyLearning = true
-        if (shouldSyncHorizonGoals) this.dirtyHorizonGoals = true
+        this.dirty.add({
+          logDates: logDatesToSync,
+          goalDates: goalDatesToSync,
+          syncSettings,
+          syncPurged,
+          syncLearning,
+          syncHorizonGoals: shouldSyncHorizonGoals
+        })
       }
 
       if (!this.provider.isConnected() || abortController.signal.aborted) {
@@ -546,18 +520,22 @@ export class SyncEngine {
   /** The provider, recording the name of every file written through it. */
   private trackUploads(uploaded: Set<string>): SyncStorageProvider {
     const { provider } = this
-    return new Proxy(provider, {
-      get(target, key) {
-        if (key === 'writeRemoteFile') {
-          return (...args: Parameters<SyncStorageProvider['writeRemoteFile']>) => {
-            uploaded.add(args[0])
-            return provider.writeRemoteFile(...args)
-          }
-        }
-        const value: unknown = Reflect.get(target, key, target)
-        return typeof value === 'function' ? value.bind(target) : value
-      }
-    })
+    return {
+      providerId: provider.providerId,
+      name: provider.name,
+      isConnected: () => provider.isConnected(),
+      getAccountId: (syncId) => provider.getAccountId(syncId),
+      listRemoteFiles: (syncId) => provider.listRemoteFiles(syncId),
+      readRemoteFile: (filename, fileId, syncId, signal) =>
+        provider.readRemoteFile(filename, fileId, syncId, signal),
+      writeRemoteFile: (filename, content, fileId, syncId) => {
+        uploaded.add(filename)
+        return provider.writeRemoteFile(filename, content, fileId, syncId)
+      },
+      deleteRemoteFile: provider.deleteRemoteFile
+        ? (filename, fileId, syncId) => provider.deleteRemoteFile!(filename, fileId, syncId)
+        : undefined
+    }
   }
 
   /** When another device wiped during this run, removes what this run put back. */

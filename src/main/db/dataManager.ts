@@ -61,7 +61,8 @@ export class DataManager {
   public horizonGoalsRepo!: HorizonGoalsRepository
 
   private readonly dirty = new DirtyTracker()
-  private maintenanceTimers: NodeJS.Timeout[] = []
+  private maintenanceTimeout: NodeJS.Timeout | null = null
+  private maintenanceInterval: NodeJS.Timeout | null = null
   /**
    * Set when the database was found corrupt at startup and set aside. `restoredBackupAt` is when
    * the restored backup was made, or null when no backup was usable and the database started empty.
@@ -89,11 +90,9 @@ export class DataManager {
         this.purgeSoftDeletedRecordsOlderThan(30)
       )
     }
-    this.maintenanceTimers = [
-      setTimeout(maintain, 2000),
-      // The app can stay open for weeks; a backup is only made when the last one is a day old
-      setInterval(maintain, MAINTENANCE_INTERVAL_MS)
-    ]
+    this.maintenanceTimeout = setTimeout(maintain, 2000)
+    // The app can stay open for weeks; a backup is only made when the last one is a day old
+    this.maintenanceInterval = setInterval(maintain, MAINTENANCE_INTERVAL_MS)
   }
 
   private initDatabaseWithRecovery(dbPath: string): void {
@@ -237,10 +236,6 @@ export class DataManager {
       this.analyticsService.invalidateGoalMinutesCache()
     }
     this.dirty.mark(target)
-  }
-
-  public getDirtySyncTargets(provider?: string): SyncDirtyTargets {
-    return this.dirty.get(provider)
   }
 
   public consumeDirtySyncTargets(provider?: string): SyncDirtyTargets {
@@ -413,10 +408,8 @@ export class DataManager {
     goals: Task[],
     isSyncApply = false
   ): Promise<SyncApplyResult> {
-    this.analyticsService.invalidateGoalMinutesCache()
     const result = await this.goalsRepo.setGoals(date, goals, isSyncApply)
     if (!isSyncApply) {
-      this.dirty.mark({ goalDates: [date] })
       for (const g of goals) {
         if (g.date && g.date !== date) {
           this.dirty.mark({ goalDates: [g.date] })
@@ -468,8 +461,14 @@ export class DataManager {
   }
 
   public close(): void {
-    this.maintenanceTimers.forEach((t) => clearTimeout(t))
-    this.maintenanceTimers = []
+    if (this.maintenanceTimeout) {
+      clearTimeout(this.maintenanceTimeout)
+      this.maintenanceTimeout = null
+    }
+    if (this.maintenanceInterval) {
+      clearInterval(this.maintenanceInterval)
+      this.maintenanceInterval = null
+    }
     if (!this.db || !this.db.open) {
       return
     }

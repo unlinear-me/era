@@ -1,10 +1,8 @@
-import { ipcMain } from 'electron'
 import { IpcChannels } from '@shared/types/ipc'
 import { isGroupColorId } from '@shared/types/task'
 import { isHorizon, isValidPeriodKey } from '@shared/horizonPeriod'
 import { type SyncTarget } from '@shared/types/sync'
-import { handleChannel, isValidId } from '../platform/ipcSecurity'
-import { logger } from '../platform/logger'
+import { handleChannel, isValidId, removeHandlers } from '../platform/ipcSecurity'
 import type { HorizonGoalsRepository } from '../repositories/HorizonGoalsRepository'
 
 export interface HorizonGoalsIpcDependencies {
@@ -167,27 +165,22 @@ export class HorizonGoalsIpcController {
   }
 
   public destroy(): void {
-    const channels = [
-      IpcChannels.GetHorizonGoals,
-      IpcChannels.GetAllHorizonGoals,
-      IpcChannels.GetLinkedHorizonTasks,
-      IpcChannels.AddHorizonGoal,
-      IpcChannels.UpdateHorizonGoal,
-      IpcChannels.DeleteHorizonGoal,
-      IpcChannels.GetDeletedHorizonGoals,
-      IpcChannels.RestoreHorizonGoal,
-      IpcChannels.HardDeleteHorizonGoal,
-      IpcChannels.CarryHorizonGoal,
-      IpcChannels.ReopenHorizonGoal,
-      IpcChannels.LinkTaskHorizon
-    ]
-
-    for (const channel of channels) {
-      try {
-        ipcMain.removeHandler(channel)
-      } catch (err) {
-        logger.warn('horizon-goals:ipc', `Failed to remove handler for ${channel}:`, err)
-      }
-    }
+    removeHandlers(
+      [
+        IpcChannels.GetHorizonGoals,
+        IpcChannels.GetAllHorizonGoals,
+        IpcChannels.GetLinkedHorizonTasks,
+        IpcChannels.AddHorizonGoal,
+        IpcChannels.UpdateHorizonGoal,
+        IpcChannels.DeleteHorizonGoal,
+        IpcChannels.GetDeletedHorizonGoals,
+        IpcChannels.RestoreHorizonGoal,
+        IpcChannels.HardDeleteHorizonGoal,
+        IpcChannels.CarryHorizonGoal,
+        IpcChannels.ReopenHorizonGoal,
+        IpcChannels.LinkTaskHorizon
+      ],
+      'horizon-goals:ipc'
+    )
   }
 }

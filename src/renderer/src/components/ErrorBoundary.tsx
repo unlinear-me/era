@@ -85,7 +85,7 @@ export class ErrorBoundary extends Component<Props, State> {
                 </h2>
                 <p className="text-[13px] text-muted-foreground mt-1 leading-relaxed">
                   era encountered an unexpected error. Diagnostic logs have been automatically saved
-                  so you can easily report this via Gmail.
+                  so you can attach them when reporting this issue.
                 </p>
 
                 {this.state.error && (

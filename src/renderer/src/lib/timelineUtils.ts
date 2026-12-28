@@ -267,14 +267,14 @@ function autoClipSequentialLogs(logs: LogEntry[]): LogEntry[] {
   // 5. Combine clipped tasks and breaks, then sort by startMs
   const byStart = (a: TimeBoundLog, b: TimeBoundLog): number =>
     a.startMs - b.startMs || a.endMs - b.endMs
-  const allIntervals = [...clippedTasks, ...visibleBreaks].sort(byStart)
+  const queue = [...clippedTasks, ...visibleBreaks].sort(byStart)
 
   // 6. Final sequential pass: ensure strictly sequential non-overlapping boundaries
   // If an interval slightly overlaps the next one, clip its endMs to next.startMs
   const finalResult: LogEntry[] = []
-  for (let i = 0; i < allIntervals.length; i++) {
-    const cur = allIntervals[i]
-    const next = i < allIntervals.length - 1 ? allIntervals[i + 1] : undefined
+  while (queue.length > 0) {
+    const cur = queue.shift()!
+    const next = queue[0]
 
     let curEndMs = cur.endMs
     if (next && curEndMs > next.startMs) {
@@ -283,14 +283,19 @@ function autoClipSequentialLogs(logs: LogEntry[]): LogEntry[] {
         const total = cur.log.productiveMinutes
         const share = (curEndMs - next.endMs) / (curEndMs - cur.startMs)
         const rest = total === undefined ? undefined : Math.round(total * share)
-        const log = {
-          ...cur.log,
-          id: `${cur.log.id}-rest`,
-          startedAt: new Date(next.endMs).toISOString(),
-          productiveMinutes: rest
+        const remainder: TimeBoundLog = {
+          log: {
+            ...cur.log,
+            id: `${cur.log.id}-rest`,
+            startedAt: new Date(next.endMs).toISOString(),
+            productiveMinutes: rest
+          },
+          startMs: next.endMs,
+          endMs: curEndMs
         }
-        allIntervals.push({ log, startMs: next.endMs, endMs: curEndMs })
-        allIntervals.sort(byStart)
+        const insertAt = queue.findIndex((item) => byStart(remainder, item) < 0)
+        if (insertAt === -1) queue.push(remainder)
+        else queue.splice(insertAt, 0, remainder)
         if (total !== undefined) cur.log = { ...cur.log, productiveMinutes: total - rest! }
       }
       curEndMs = next.startMs

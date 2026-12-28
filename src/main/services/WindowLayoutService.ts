@@ -1,7 +1,7 @@
 import { app, type BrowserWindow, screen, type Display } from 'electron'
 import { join } from 'path'
 import { existsSync, readFileSync, writeFileSync } from 'fs'
-import { atomicWriteJson } from '../sync/syncUtils'
+import { atomicWriteJson } from '../platform/atomicWrite'
 import { getActiveDisplay } from '../windows/prompt'
 import { logger } from '../platform/logger'
 
@@ -15,8 +15,8 @@ export interface WindowState {
 
 const DEFAULT_MAIN_WIDTH = 1280
 const DEFAULT_MAIN_HEIGHT = 840
-const MIN_MAIN_WIDTH = 780
-const MIN_MAIN_HEIGHT = 560
+export const MIN_MAIN_WIDTH = 780
+export const MIN_MAIN_HEIGHT = 560
 
 export class WindowLayoutService {
   private static instance: WindowLayoutService | null = null

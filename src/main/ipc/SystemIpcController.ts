@@ -3,6 +3,7 @@ import { IpcChannels } from '@shared/types/ipc'
 import { type ClientLogPayload } from '@shared/types/logging'
 import { type DeleteDataOptions } from '@shared/types/sync'
 import { SUPPORT_EMAIL } from '@shared/config'
+import { removeHandlers } from '../platform/ipcSecurity'
 import { logger } from '../platform/logger'
 import type { DataManager } from '../db/dataManager'
 import type { ReminderScheduler } from '../scheduler/scheduler'
@@ -11,11 +12,13 @@ import { isMissingScopeError, isReauthError } from '../sync/driveClient'
 import { BackupDeleteError } from '../backup/DriveBackupService'
 import type { SyncTarget } from '../sync/syncUtils'
 
+const GMAIL_COMPOSE_URL = 'https://mail.google.com/mail/'
+const MAX_BUG_SUBJECT_LENGTH = 60
+
 export interface SystemIpcDependencies {
   dataManager: DataManager
   scheduler: ReminderScheduler
   getMainWindow: () => BrowserWindow | null
-  getDriveSyncManager?: () => DriveSyncManager | null
   getSyncManager?: () => { driveSync?: DriveSyncManager } | null
   syncAfterWrite: (target?: SyncTarget) => void
   /** Called once all local data is deleted. */
@@ -34,7 +37,7 @@ export class SystemIpcController {
   }
 
   private getDriveSync(): DriveSyncManager | null {
-    return this.deps.getSyncManager?.()?.driveSync ?? this.deps.getDriveSyncManager?.() ?? null
+    return this.deps.getSyncManager?.()?.driveSync ?? null
   }
 
   public register(): void {
@@ -46,23 +49,17 @@ export class SystemIpcController {
         const mainWindow = getMainWindow()
         const targetWindow = mainWindow && !mainWindow.isDestroyed() ? mainWindow : undefined
         const defaultFileName = `era-backup-${new Date().toISOString().slice(0, 10)}.db`
+        const saveOptions: Electron.SaveDialogOptions = {
+          title: 'Download SQLite Database',
+          defaultPath: defaultFileName,
+          filters: [
+            { name: 'SQLite Database', extensions: ['db', 'sqlite'] },
+            { name: 'All Files', extensions: ['*'] }
+          ]
+        }
         const result = targetWindow
-          ? await dialog.showSaveDialog(targetWindow, {
-              title: 'Download SQLite Database',
-              defaultPath: defaultFileName,
-              filters: [
-                { name: 'SQLite Database', extensions: ['db', 'sqlite'] },
-                { name: 'All Files', extensions: ['*'] }
-              ]
-            })
-          : await dialog.showSaveDialog({
-              title: 'Download SQLite Database',
-              defaultPath: defaultFileName,
-              filters: [
-                { name: 'SQLite Database', extensions: ['db', 'sqlite'] },
-                { name: 'All Files', extensions: ['*'] }
-              ]
-            })
+          ? await dialog.showSaveDialog(targetWindow, saveOptions)
+          : await dialog.showSaveDialog(saveOptions)
 
         if (result.canceled || !result.filePath) {
           return { success: false, canceled: true }
@@ -112,11 +109,11 @@ export class SystemIpcController {
           .replace(/[*#`_]/g, '')
           .trim()
         if (firstLine.length > 0) {
-          subject = `era Bug Report: ${firstLine.slice(0, 60)}`
+          subject = `era Bug Report: ${firstLine.slice(0, MAX_BUG_SUBJECT_LENGTH)}`
         }
       }
 
-      const gmailUrl = `https://mail.google.com/mail/?view=cm&fs=1&to=${encodeURIComponent(SUPPORT_EMAIL)}&su=${encodeURIComponent(subject)}&body=${encodeURIComponent(report)}`
+      const gmailUrl = `${GMAIL_COMPOSE_URL}?view=cm&fs=1&to=${encodeURIComponent(SUPPORT_EMAIL)}&su=${encodeURIComponent(subject)}&body=${encodeURIComponent(report)}`
       shell.openExternal(gmailUrl).catch((err) => {
         logger.warn('main', 'Failed to open Gmail URL:', err)
       })
@@ -128,12 +125,7 @@ export class SystemIpcController {
     })
 
     ipcMain.handle(IpcChannels.DeleteAllData, async (event, options?: DeleteDataOptions) => {
-      try {
-        security.assertSenderIsMainWindow(event)
-      } catch (err) {
-        logger.warn('system:ipc', 'Unauthorized delete all data request:', err)
-        return { success: false, error: 'Unauthorized delete all data request' }
-      }
+      security.assertSenderIsMainWindow(event)
 
       try {
         const driveSync = this.getDriveSync()
@@ -211,19 +203,14 @@ export class SystemIpcController {
       logger.warn('system:ipc', 'Failed to remove LogMessage listener:', err)
     }
 
-    const channels = [
-      IpcChannels.DownloadDatabase,
-      IpcChannels.UploadDatabaseToDrive,
-      IpcChannels.OpenGitHubIssue,
-      IpcChannels.DeleteAllData
-    ]
-
-    for (const channel of channels) {
-      try {
-        ipcMain.removeHandler(channel)
-      } catch (err) {
-        logger.warn('system:ipc', `Failed to remove handler for ${channel}:`, err)
-      }
-    }
+    removeHandlers(
+      [
+        IpcChannels.DownloadDatabase,
+        IpcChannels.UploadDatabaseToDrive,
+        IpcChannels.OpenGitHubIssue,
+        IpcChannels.DeleteAllData
+      ],
+      'system:ipc'
+    )
   }
 }

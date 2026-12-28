@@ -1,9 +1,12 @@
 import { type BrowserWindow } from 'electron'
 import { loadFullScreenDetector } from '../windows/fullScreenDetector'
-import { type AppSettings } from '@shared/types/settings'
+import { type AppSettings, DEFAULT_SESSION_MINUTES } from '@shared/types/settings'
 import { type LogEntry } from '@shared/types/log'
-import { type ReminderStatus, type SessionTimerPayload } from '@shared/types/session'
-import { type DataManager } from '../db/dataManager'
+import {
+  DEFAULT_SNOOZE_MINUTES,
+  type ReminderStatus,
+  type SessionTimerPayload
+} from '@shared/types/session'
 import { type SettingsRepository } from '../repositories/SettingsRepository'
 import { SettingsService } from '../services/SettingsService'
 import { logger } from '../platform/logger'
@@ -45,15 +48,11 @@ export class ReminderScheduler {
   private onLogBreak?: (entry: LogEntry, date: string) => Promise<void> | void
 
   constructor(
-    settingsSource: SettingsRepository | DataManager,
+    settingsRepo: SettingsRepository,
     getMainWindow?: () => BrowserWindow | null,
     settingsService?: SettingsService
   ) {
     this.getMainWindow = getMainWindow
-    const settingsRepo =
-      'settingsRepo' in settingsSource && settingsSource.settingsRepo
-        ? settingsSource.settingsRepo
-        : (settingsSource as SettingsRepository)
     this.settingsService = settingsService ?? new SettingsService(settingsRepo)
 
     this.settingsService.addOnSettingsUpdated((newSettings, oldSettings) => {
@@ -191,7 +190,7 @@ export class ReminderScheduler {
 
   private get frequencyMinutes(): number {
     const mins = this.settingsService.getSettings().sessionDurationMinutes
-    return typeof mins === 'number' && mins >= 1 ? mins : 45
+    return typeof mins === 'number' && mins >= 1 ? mins : DEFAULT_SESSION_MINUTES
   }
 
   private handleSuspendOrLock(event: 'suspend' | 'lock'): void {
@@ -309,7 +308,7 @@ export class ReminderScheduler {
     }
   }
 
-  public snooze(minutes = 5): void {
+  public snooze(minutes = DEFAULT_SNOOZE_MINUTES): void {
     this.promptTriggeredAt = 0
     this.snoozeCount = (this.snoozeCount || 0) + 1
     const snoozeDurationMs = Math.max(1, minutes) * 60 * 1000

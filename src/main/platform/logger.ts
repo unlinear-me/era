@@ -442,11 +442,18 @@ class AppLogger {
   }
 
   public logClientMessage(payload: ClientLogPayload): void {
-    const level = (payload.level || 'info').toUpperCase()
-    const tag = payload.tag ? `renderer:${payload.tag}` : 'renderer'
-    const content = payload.details
-      ? `${payload.message} | ${sanitizeText(payload.details)}`
-      : payload.message
+    if (!payload || typeof payload !== 'object' || typeof payload.message !== 'string') {
+      return
+    }
+    const level = (
+      typeof payload.level === 'string' && payload.level ? payload.level : 'info'
+    ).toUpperCase()
+    const tag =
+      typeof payload.tag === 'string' && payload.tag ? `renderer:${payload.tag}` : 'renderer'
+    const content =
+      typeof payload.details === 'string' && payload.details
+        ? `${payload.message} | ${sanitizeText(payload.details)}`
+        : payload.message
 
     this.write(level, tag, [content])
   }

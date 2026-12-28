@@ -3,8 +3,11 @@ import { HORIZONS, HORIZON_RANK, type Horizon } from './types/horizonGoal'
 
 const WEEK_RE = /^(\d{4})-W(0[1-9]|[1-4]\d|5[0-3])$/
 const MONTH_RE = /^(\d{4})-(0[1-9]|1[0-2])$/
+const QUARTER_RE = /^(\d{4})-Q([1-4])$/
+const HALF_YEAR_RE = /^(\d{4})-H([1-2])$/
 const YEAR_RE = /^(\d{4})$/
 const DECADE_RE = /^(\d{3}0)-(\d{3}9)$/
+const THIRTY_YEAR_RE = /^(\d{4})-(\d{4})$/
 const LIFE_RE = /^life$/
 
 const MONTH_NAMES = [
@@ -88,9 +91,22 @@ function formatMonthKey(year: number, monthIndex: number): string {
   return `${String(year).padStart(4, '0')}-${String(monthIndex + 1).padStart(2, '0')}`
 }
 
+function formatQuarterKey(year: number, quarter: number): string {
+  return `${String(year).padStart(4, '0')}-Q${quarter}`
+}
+
+function formatHalfYearKey(year: number, half: number): string {
+  return `${String(year).padStart(4, '0')}-H${half}`
+}
+
 function formatDecadeKey(startYear: number): string {
   const decadeStart = Math.floor(startYear / 10) * 10
   return `${String(decadeStart).padStart(4, '0')}-${String(decadeStart + 9).padStart(4, '0')}`
+}
+
+function formatThirtyYearKey(startYear: number): string {
+  const blockStart = Math.floor(startYear / 30) * 30
+  return `${String(blockStart).padStart(4, '0')}-${String(blockStart + 29).padStart(4, '0')}`
 }
 
 export function isValidPeriodKey(horizon: Horizon, key: string): boolean {
@@ -105,12 +121,22 @@ export function isValidPeriodKey(horizon: Horizon, key: string): boolean {
     }
     case 'month':
       return MONTH_RE.test(key)
+    case 'quarter':
+      return QUARTER_RE.test(key)
+    case 'half_year':
+      return HALF_YEAR_RE.test(key)
     case 'year':
       return YEAR_RE.test(key)
     case 'decade': {
       const m = DECADE_RE.exec(key)
       if (!m) return false
       return Number(m[2]) === Number(m[1]) + 9
+    }
+    case 'thirty_years': {
+      const m = THIRTY_YEAR_RE.exec(key)
+      if (!m) return false
+      const start = Number(m[1])
+      return start % 30 === 0 && Number(m[2]) === start + 29
     }
     case 'life':
       return LIFE_RE.test(key)
@@ -125,10 +151,16 @@ export function currentPeriodKey(horizon: Horizon, date: Date = new Date()): str
     }
     case 'month':
       return formatMonthKey(date.getFullYear(), date.getMonth())
+    case 'quarter':
+      return formatQuarterKey(date.getFullYear(), Math.floor(date.getMonth() / 3) + 1)
+    case 'half_year':
+      return formatHalfYearKey(date.getFullYear(), date.getMonth() < 6 ? 1 : 2)
     case 'year':
       return String(date.getFullYear()).padStart(4, '0')
     case 'decade':
       return formatDecadeKey(date.getFullYear())
+    case 'thirty_years':
+      return formatThirtyYearKey(date.getFullYear())
     case 'life':
       return 'life'
   }
@@ -166,12 +198,30 @@ export function shiftPeriodKey(horizon: Horizon, key: string, delta: number): st
       const nextMonth = ((totalMonths % 12) + 12) % 12
       return formatMonthKey(nextYear, nextMonth)
     }
+    case 'quarter': {
+      const [, yStr, qStr] = QUARTER_RE.exec(key)!
+      const totalQuarters = Number(yStr) * 4 + (Number(qStr) - 1) + delta
+      const nextYear = Math.floor(totalQuarters / 4)
+      const nextQuarter = ((totalQuarters % 4) + 4) % 4
+      return formatQuarterKey(nextYear, nextQuarter + 1)
+    }
+    case 'half_year': {
+      const [, yStr, hStr] = HALF_YEAR_RE.exec(key)!
+      const totalHalves = Number(yStr) * 2 + (Number(hStr) - 1) + delta
+      const nextYear = Math.floor(totalHalves / 2)
+      const nextHalf = ((totalHalves % 2) + 2) % 2
+      return formatHalfYearKey(nextYear, nextHalf + 1)
+    }
     case 'year': {
       return String(Number(key) + delta).padStart(4, '0')
     }
     case 'decade': {
       const [, startStr] = DECADE_RE.exec(key)!
       return formatDecadeKey(Number(startStr) + delta * 10)
+    }
+    case 'thirty_years': {
+      const [, startStr] = THIRTY_YEAR_RE.exec(key)!
+      return formatThirtyYearKey(Number(startStr) + delta * 30)
     }
   }
 }
@@ -206,10 +256,22 @@ export function formatPeriodLabel(horizon: Horizon, key: string): string {
       const [, yStr, mStr] = MONTH_RE.exec(key)!
       return `${MONTH_NAMES[Number(mStr) - 1]} ${yStr}`
     }
+    case 'quarter': {
+      const [, yStr, qStr] = QUARTER_RE.exec(key)!
+      return `Q${qStr} ${yStr}`
+    }
+    case 'half_year': {
+      const [, yStr, hStr] = HALF_YEAR_RE.exec(key)!
+      return `H${hStr} ${yStr}`
+    }
     case 'year':
       return key
     case 'decade': {
       const [, startStr, endStr] = DECADE_RE.exec(key)!
+      return `${startStr}–${endStr}`
+    }
+    case 'thirty_years': {
+      const [, startStr, endStr] = THIRTY_YEAR_RE.exec(key)!
       return `${startStr}–${endStr}`
     }
     case 'life':
@@ -245,12 +307,29 @@ export function getContainingPeriodKey(
       repDate = new Date(Number(yStr), Number(mStr) - 1, 15, 12)
       break
     }
+    case 'quarter': {
+      const [, yStr, qStr] = QUARTER_RE.exec(sourceKey)!
+      // Middle month of the quarter (Feb, May, Aug, Nov)
+      repDate = new Date(Number(yStr), (Number(qStr) - 1) * 3 + 1, 15, 12)
+      break
+    }
+    case 'half_year': {
+      const [, yStr, hStr] = HALF_YEAR_RE.exec(sourceKey)!
+      // Middle month of the half-year (Apr, Oct)
+      repDate = new Date(Number(yStr), Number(hStr) === 1 ? 3 : 9, 1, 12)
+      break
+    }
     case 'year': {
       repDate = new Date(Number(sourceKey), 6, 1, 12)
       break
     }
     case 'decade': {
       const [, startStr] = DECADE_RE.exec(sourceKey)!
+      repDate = new Date(Number(startStr), 0, 1, 12)
+      break
+    }
+    case 'thirty_years': {
+      const [, startStr] = THIRTY_YEAR_RE.exec(sourceKey)!
       repDate = new Date(Number(startStr), 0, 1, 12)
       break
     }

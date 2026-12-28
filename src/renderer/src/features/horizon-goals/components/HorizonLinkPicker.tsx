@@ -31,8 +31,11 @@ export function HorizonLinkPicker({
     () => ({
       week: currentPeriodKey('week'),
       month: currentPeriodKey('month'),
+      quarter: currentPeriodKey('quarter'),
+      half_year: currentPeriodKey('half_year'),
       year: currentPeriodKey('year'),
       decade: currentPeriodKey('decade'),
+      thirty_years: currentPeriodKey('thirty_years'),
       life: 'life'
     }),
     []

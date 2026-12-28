@@ -1,4 +1,6 @@
 import { type BrowserWindow } from 'electron'
+import { DEFAULT_SNOOZE_MINUTES } from '@shared/types/session'
+import { MINUTE_MS } from '@shared/date'
 import {
   isPromptVisible,
   onPromptDismiss,
@@ -9,30 +11,28 @@ import { isOtherAppFullScreen } from '../windows/fullScreenDetector'
 import { IpcChannels } from '@shared/types/ipc'
 import { logger } from '../platform/logger'
 
+const DEFER_ACTIVE_OR_FULLSCREEN_MS = MINUTE_MS
+const DEFER_ALREADY_OPEN_MS = 2 * MINUTE_MS
+
 /** Subscribes to external prompt dismiss/snooze events and returns a cleanup callback. */
 export function bindPromptDismiss(
   snooze: (minutes: number) => void,
   getMainWindow?: () => BrowserWindow | null
 ): (() => void) | null {
-  if (typeof onPromptDismiss !== 'function') return null
   const cleanup = onPromptDismiss(() => {
     logger.info('scheduler', 'Prompt window dismissed externally, snoozing to preserve work block')
-    snooze(5)
+    snooze(DEFAULT_SNOOZE_MINUTES)
     const mainWin = getMainWindow?.()
     if (mainWin && !mainWin.isDestroyed()) {
       mainWin.webContents.send(IpcChannels.SessionQuickAction, 'snooze')
     }
   })
-  if (typeof setPromptSnoozeHandler === 'function') {
-    setPromptSnoozeHandler((minutes) => snooze(minutes || 5))
-  }
+  setPromptSnoozeHandler((minutes) => snooze(minutes || DEFAULT_SNOOZE_MINUTES))
   return cleanup
 }
 
 export function clearPromptSnoozeHandler(): void {
-  if (typeof setPromptSnoozeHandler === 'function') {
-    setPromptSnoozeHandler(null)
-  }
+  setPromptSnoozeHandler(null)
 }
 
 export function tryShowSessionEnd(
@@ -62,16 +62,16 @@ export function tryTriggerScheduledPrompt(
       'scheduler',
       'Active focus, break, or paused session in progress, deferring periodic check-in prompt'
     )
-    return { outcome: 'defer', delayMs: 60 * 1000 }
+    return { outcome: 'defer', delayMs: DEFER_ACTIVE_OR_FULLSCREEN_MS }
   }
   if (isOtherAppFullScreen()) {
     // A slideshow, game or video is not interrupted; "Log now" can still open the prompt
     logger.debug('scheduler', 'Another app is full screen, deferring periodic check-in prompt')
-    return { outcome: 'defer', delayMs: 60 * 1000 }
+    return { outcome: 'defer', delayMs: DEFER_ACTIVE_OR_FULLSCREEN_MS }
   }
   if (promptTriggeredAt || isPromptVisible()) {
     logger.debug('scheduler', 'Prompt window is already open, deferring prompt re-trigger')
-    return { outcome: 'defer', delayMs: 2 * 60 * 1000 }
+    return { outcome: 'defer', delayMs: DEFER_ALREADY_OPEN_MS }
   }
   logger.info('scheduler', 'Interval reached, triggering prompt')
   showPromptWindow()

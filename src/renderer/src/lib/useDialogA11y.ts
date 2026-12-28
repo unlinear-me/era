@@ -12,7 +12,7 @@ function getFocusableElements(container: HTMLElement): HTMLElement[] {
   const selector =
     'a[href], button:not([disabled]), textarea:not([disabled]), input:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex="-1"])'
   return Array.from(container.querySelectorAll<HTMLElement>(selector)).filter(
-    (el) => !el.hasAttribute('disabled') && el.getAttribute('aria-hidden') !== 'true'
+    (el) => el.getAttribute('aria-hidden') !== 'true'
   )
 }
 
@@ -46,7 +46,7 @@ export function useDialogA11y<T extends HTMLElement = HTMLDivElement>({
       if (shouldIgnoreFocusOutRef.current && shouldIgnoreFocusOutRef.current(el)) return true
       return Boolean(
         el.closest(
-          '[data-portal], [role="dialog"], [role="alertdialog"], [role="listbox"], [role="menu"], [role="tooltip"], [data-radix-portal], [data-radix-popper-content-wrapper], [data-floating-ui-portal], [data-toast], .portal-root, .apple-popover, [data-dialog-portal]'
+          '[data-portal], [role="dialog"], [role="alertdialog"], [role="listbox"], [role="menu"], [role="tooltip"], [data-radix-portal], [data-toast], .portal-root, .apple-popover, [data-dialog-portal]'
         )
       )
     }

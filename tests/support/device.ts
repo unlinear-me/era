@@ -56,10 +56,7 @@ export class CloudFolder {
     return {
       providerId: 'memory',
       name: 'Memory',
-      isConfigured: () => true,
       isConnected: () => true,
-      connect: async () => true,
-      disconnect: async () => undefined,
       getAccountId: async () => {
         assertOnline()
         return this.accountId

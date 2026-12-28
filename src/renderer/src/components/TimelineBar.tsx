@@ -2,12 +2,10 @@ import type React from 'react'
 import { useState, useMemo } from 'react'
 import { type LogEntry } from '@shared/types/log'
 import { type Task } from '@shared/types/task'
-import { formatTime, formatDurationMs, formatMinutes, cn } from '../lib/utils'
+import { formatTime, formatDurationMs, formatMinutes, isBreakLog, cn } from '../lib/utils'
 import { getLogThemeConfig } from '../lib/timelineTheme'
 import { calculateMergedDurationMs, getVisualEnds } from '../lib/timelineUtils'
 import { focusMinutesOf } from '@shared/logMinutes'
-
-const formatDuration = formatDurationMs
 
 export interface TimelineBarProps {
   logs: LogEntry[]
@@ -329,12 +327,11 @@ export function TimelineBar({
               </span>
             </div>
             <div className="mt-0.5 text-[12px] text-muted-foreground tabular-nums">
-              {formatDuration(hoveredSegment.endMs - hoveredSegment.startMs)}
+              {formatDurationMs(hoveredSegment.endMs - hoveredSegment.startMs)}
             </div>
             {(() => {
               const segLog = hoveredSegment.log
-              const isSegBreak =
-                segLog.activityType === 'break' || segLog.text?.toLowerCase().includes('break')
+              const isSegBreak = isBreakLog(segLog)
               const isSegTask = Boolean(segLog.goalId || segLog.goalTitle)
 
               if (isSegBreak) {
@@ -378,11 +375,7 @@ export function TimelineBar({
       <div
         className={cn(
           'relative rounded-lg bg-secondary/50 border border-border/60 overflow-hidden transition-all duration-150',
-          segments.some((s) => s.totalLanes >= 3)
-            ? 'h-9'
-            : segments.some((s) => s.totalLanes === 2)
-              ? 'h-7'
-              : 'h-7'
+          segments.some((s) => s.totalLanes >= 3) ? 'h-9' : 'h-7'
         )}
       >
         {/* Hour vertical gridlines */}

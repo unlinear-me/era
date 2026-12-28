@@ -1,12 +1,23 @@
 import type Database from 'better-sqlite3'
+import { assertValidDate } from '@shared/date'
 import { type LogEntry } from '@shared/types/log'
 import { logLifecycleTime, shouldIncomingOverwrite, type SyncApplyResult } from '../sync/syncUtils'
 
-const DATE_RE = /^\d{4}-\d{2}-\d{2}$/
-
-function assertValidDate(date: string, label = 'date'): void {
-  if (!DATE_RE.test(date)) {
-    throw new Error(`Invalid ${label}: "${date}" — expected YYYY-MM-DD`)
+export function mapLogRow<T extends LogEntry>(r: T): T {
+  const raw = r as Record<string, unknown>
+  return {
+    ...r,
+    activityType: (r.activityType || undefined) as LogEntry['activityType'],
+    startedAt: r.startedAt ?? undefined,
+    endedAt: r.endedAt ?? undefined,
+    goalId: r.goalId ?? undefined,
+    goalTitle: r.goalTitle ?? undefined,
+    goalIds: parseJsonList(raw.goalIds),
+    goalTitles: parseJsonList(raw.goalTitles),
+    note: r.note ?? undefined,
+    durationMinutes: r.durationMinutes ?? undefined,
+    productiveMinutes: r.productiveMinutes ?? undefined,
+    updatedAt: r.updatedAt ?? undefined
   }
 }
 
@@ -127,25 +138,7 @@ export class LogsRepository {
     const rows = this.stmts.getLogs.all(date) as (LogEntry & {
       activityType: string | null
     })[]
-    return rows.map((r) => this.mapLogRow(r))
-  }
-
-  private mapLogRow<T extends LogEntry>(r: T): T {
-    const raw = r as Record<string, unknown>
-    return {
-      ...r,
-      activityType: (r.activityType || undefined) as LogEntry['activityType'],
-      startedAt: r.startedAt ?? undefined,
-      endedAt: r.endedAt ?? undefined,
-      goalId: r.goalId ?? undefined,
-      goalTitle: r.goalTitle ?? undefined,
-      goalIds: parseJsonList(raw.goalIds),
-      goalTitles: parseJsonList(raw.goalTitles),
-      note: r.note ?? undefined,
-      durationMinutes: r.durationMinutes ?? undefined,
-      productiveMinutes: r.productiveMinutes ?? undefined,
-      updatedAt: r.updatedAt ?? undefined
-    }
+    return rows.map((r) => mapLogRow(r))
   }
 
   public async appendLog(date: string, entry: LogEntry): Promise<void> {
@@ -173,7 +166,7 @@ export class LogsRepository {
         const row = this.stmts.getLogById.get(entry.id) as (LogEntry & { date: string }) | undefined
         if (row && row.date !== date) {
           // The log was moved: this date's file may hold the copy from before the move
-          if (!shouldIncomingOverwrite(entry, this.mapLogRow(row), logLifecycleTime)) {
+          if (!shouldIncomingOverwrite(entry, mapLogRow(row), logLifecycleTime)) {
             superseded.add(entry.id)
             continue
           }

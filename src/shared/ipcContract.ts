@@ -1,5 +1,6 @@
 import type { IpcChannels } from './types/ipc'
 import { type AppSettings, type ThemeMode } from './types/settings'
+import { type AppTab } from './types/navigation'
 import {
   type AddHorizonGoalPayload,
   type CarryHorizonGoalPayload,
@@ -220,7 +221,7 @@ export interface IpcSendMap {
  */
 export interface IpcEventMap {
   [IpcChannels.DataUpdated]: [target?: SyncTarget]
-  [IpcChannels.NavigateTab]: [tab: 'today' | 'goals' | 'horizons' | 'review' | 'settings']
+  [IpcChannels.NavigateTab]: [tab: AppTab]
   [IpcChannels.QuickCaptureOpen]: []
   [IpcChannels.SessionTogglePause]: []
   [IpcChannels.SessionQuickAction]: [action: SessionQuickActionType, payload?: string]

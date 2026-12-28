@@ -20,6 +20,9 @@ export type BreakNudgePayload = {
 export type SessionQuickActionType =
   'start-afk-break' | 'restart-session' | 'pause' | 'resume' | 'snooze' | 'work-noted'
 
+/** Default snooze duration when postponing a check-in prompt. */
+export const DEFAULT_SNOOZE_MINUTES = 5
+
 /** The longest focus session that can be set, here or synced from another device. */
 export const MAX_SESSION_MINUTES = 480
 

@@ -1,4 +1,9 @@
-import { type AppSettings, THEME_MODES } from '@shared/types/settings'
+import {
+  type AppSettings,
+  DEFAULT_SESSION_MINUTES,
+  MAX_DAILY_TARGET_MINUTES,
+  THEME_MODES
+} from '@shared/types/settings'
 import { MAX_SESSION_MINUTES } from '@shared/types/session'
 import { SORT_OPTIONS, isGroupColorId } from '@shared/types/task'
 
@@ -52,7 +57,7 @@ const BOOLEAN_KEYS = new Set<string>([
 ])
 const TIME_KEYS = new Set<string>(['lastUpdated', 'lastUpdateCheck'])
 const STRING_KEYS = new Set<string>(['driveRefreshToken', 'lastRunVersion'])
-const MAX_GROUP_TAG_LENGTH = 100
+export const MAX_GROUP_TAG_LENGTH = 100
 
 const isRecord = (v: unknown): v is Record<string, unknown> =>
   Boolean(v) && typeof v === 'object' && !Array.isArray(v)
@@ -90,7 +95,7 @@ export function sanitizeSettings(settings: Partial<AppSettings>): Record<string,
     if (k === 'sessionDurationMinutes') {
       const num = typeof v === 'number' ? Math.round(v) : NaN
       sanitized['sessionDurationMinutes'] =
-        !isNaN(num) && num >= 1 ? Math.min(MAX_SESSION_MINUTES, num) : 45
+        !isNaN(num) && num >= 1 ? Math.min(MAX_SESSION_MINUTES, num) : DEFAULT_SESSION_MINUTES
     } else if (k === 'customShortcuts') {
       if (v && typeof v === 'object' && !Array.isArray(v)) {
         const shortcuts: Record<string, string> = {}
@@ -103,7 +108,7 @@ export function sanitizeSettings(settings: Partial<AppSettings>): Record<string,
       }
     } else if (k === 'dailyFocusTargetMinutes') {
       const num = typeof v === 'number' ? Math.round(v) : NaN
-      if (!isNaN(num) && num >= 0) sanitized[k] = Math.min(24 * 60, num)
+      if (!isNaN(num) && num >= 0) sanitized[k] = Math.min(MAX_DAILY_TARGET_MINUTES, num)
     } else if (k === 'theme') {
       if ((THEME_MODES as readonly unknown[]).includes(v)) sanitized[k] = v
     } else if (k === 'sortOption') {

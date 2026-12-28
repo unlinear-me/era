@@ -264,24 +264,32 @@ export class SettingsRepository {
     this.setSettingTimes(times)
   }
 
-  public getSyncManifest(): SyncManifest | null {
+  private readSyncStateJson<T>(key: string, label: string): T | null {
     try {
-      const row = this.stmts.getSyncState.get('manifest') as { value?: string } | undefined
+      const row = this.stmts.getSyncState.get(key) as { value?: string } | undefined
       if (row?.value) {
-        return JSON.parse(row.value)
+        return JSON.parse(row.value) as T
       }
     } catch (e) {
-      logger.warn('dataManager', 'Failed to read sync manifest from DB:', e)
+      logger.warn('dataManager', `Failed to read ${label} from DB:`, e)
     }
     return null
   }
 
-  public setSyncManifest(manifest: SyncManifest): void {
+  private writeSyncStateJson(key: string, value: unknown, label: string): void {
     try {
-      this.stmts.setSyncState.run('manifest', JSON.stringify(manifest))
+      this.stmts.setSyncState.run(key, JSON.stringify(value))
     } catch (e) {
-      logger.warn('dataManager', 'Failed to save sync manifest to DB:', e)
+      logger.warn('dataManager', `Failed to save ${label} to DB:`, e)
     }
+  }
+
+  public getSyncManifest(): SyncManifest | null {
+    return this.readSyncStateJson<SyncManifest>('manifest', 'sync manifest')
+  }
+
+  public setSyncManifest(manifest: SyncManifest): void {
+    this.writeSyncStateJson('manifest', manifest, 'sync manifest')
   }
 
   /**
@@ -293,13 +301,9 @@ export class SettingsRepository {
   }
 
   public setSyncAccount(accountId: string, record: SyncAccountRecord): void {
-    try {
-      const accounts = this.readSyncAccounts()
-      accounts[accountId] = record
-      this.stmts.setSyncState.run('sync_accounts', JSON.stringify(accounts))
-    } catch (e) {
-      logger.warn('dataManager', 'Failed to save sync account record to DB:', e)
-    }
+    const accounts = this.readSyncAccounts()
+    accounts[accountId] = record
+    this.writeSyncStateJson('sync_accounts', accounts, 'sync account record')
   }
 
   /** The account this device synced with most recently, or null when it never synced. */
@@ -313,14 +317,8 @@ export class SettingsRepository {
   }
 
   private readSyncAccounts(): Record<string, SyncAccountRecord> {
-    try {
-      const row = this.stmts.getSyncState.get('sync_accounts') as { value?: string } | undefined
-      const parsed: unknown = row?.value ? JSON.parse(row.value) : null
-      if (parsed && typeof parsed === 'object') return parsed as Record<string, SyncAccountRecord>
-    } catch (e) {
-      logger.warn('dataManager', 'Failed to read sync account records from DB:', e)
-    }
-    return {}
+    const parsed = this.readSyncStateJson<unknown>('sync_accounts', 'sync account records')
+    return parsed && typeof parsed === 'object' ? (parsed as Record<string, SyncAccountRecord>) : {}
   }
 
   public clearSyncManifest(): void {
@@ -332,16 +330,13 @@ export class SettingsRepository {
   }
 
   public getActiveSession(): SessionTimerPayload | null {
-    try {
-      const row = this.stmts.getSyncState.get('active_session') as { value?: string } | undefined
-      if (row?.value) {
-        const parsed = JSON.parse(row.value)
-        if (parsed && typeof parsed === 'object' && typeof parsed.isActive === 'boolean') {
-          return parsed as SessionTimerPayload
-        }
-      }
-    } catch (e) {
-      logger.warn('dataManager', 'Failed to read active session from DB:', e)
+    const parsed = this.readSyncStateJson<unknown>('active_session', 'active session')
+    if (
+      parsed &&
+      typeof parsed === 'object' &&
+      typeof (parsed as Partial<SessionTimerPayload>).isActive === 'boolean'
+    ) {
+      return parsed as SessionTimerPayload
     }
     return null
   }
@@ -377,15 +372,10 @@ export class SettingsRepository {
    * so a crash does not lose that time.
    */
   public getIdleSince(): { startMs: number; savedAt: number } | null {
-    try {
-      const row = this.stmts.getSyncState.get('idle_since') as { value?: string } | undefined
-      const parsed: unknown = row?.value ? JSON.parse(row.value) : null
-      if (parsed && typeof parsed === 'object') {
-        const { startMs, savedAt } = parsed as Record<string, unknown>
-        if (typeof startMs === 'number' && typeof savedAt === 'number') return { startMs, savedAt }
-      }
-    } catch (e) {
-      logger.warn('dataManager', 'Failed to read idle time from DB:', e)
+    const parsed = this.readSyncStateJson<unknown>('idle_since', 'idle time')
+    if (parsed && typeof parsed === 'object') {
+      const { startMs, savedAt } = parsed as Record<string, unknown>
+      if (typeof startMs === 'number' && typeof savedAt === 'number') return { startMs, savedAt }
     }
     return null
   }
@@ -393,8 +383,7 @@ export class SettingsRepository {
   public setIdleSince(startMs: number | null): void {
     try {
       if (startMs) {
-        const value = JSON.stringify({ startMs, savedAt: Date.now() })
-        this.stmts.setSyncState.run('idle_since', value)
+        this.writeSyncStateJson('idle_since', { startMs, savedAt: Date.now() }, 'idle time')
       } else {
         this.stmts.deleteSyncState.run('idle_since')
       }

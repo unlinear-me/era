@@ -360,7 +360,7 @@ describe('deleting all data', () => {
         resetBlockAndTimer: () => undefined
       } as unknown as ReminderScheduler,
       getMainWindow: () => null,
-      getDriveSyncManager: () => computer.drive,
+      getSyncManager: () => ({ driveSync: computer.drive }),
       syncAfterWrite: () => undefined,
       security: {
         assertSenderIsMainWindow: () => undefined,

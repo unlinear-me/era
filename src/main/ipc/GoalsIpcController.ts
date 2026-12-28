@@ -1,36 +1,43 @@
-import { ipcMain } from 'electron'
 import { IpcChannels } from '@shared/types/ipc'
+import { isGroupColorId } from '@shared/types/task'
 import {
-  isGroupColorId,
-  type GetGoalsPayload,
-  type AddGoalPayload,
-  type UpdateGoalPayload,
-  type UpdateGoalsPayload,
-  type DeleteGoalPayload,
-  type DeleteGoalsPayload,
-  type RestoreGoalPayload,
-  type RestoreGoalsPayload,
-  type HardDeleteGoalPayload,
-  type CarryGoalPayload,
-  type CarryGoalsPayload,
-  type ReopenGoalPayload,
-  type SetGroupColorPayload,
-  type DeleteGroupColorPayload,
-  type RenameGroupPayload
-} from '@shared/types/task'
-import {
+  handleChannel,
+  removeHandlers,
   isValidDateString,
   isValidId,
   isValidIdArray,
   isValidGoalObject
 } from '../platform/ipcSecurity'
-import { logger } from '../platform/logger'
-import { isValidGroupTag } from '../platform/settingsSanitizer'
+import { isValidGroupTag, MAX_GROUP_TAG_LENGTH } from '../platform/settingsSanitizer'
 import type { GoalsRepository } from '../repositories/GoalsRepository'
 import type { SettingsRepository } from '../repositories/SettingsRepository'
 import type { AnalyticsService } from '../services/AnalyticsService'
 import type { LearningService } from '../services/LearningService'
 import type { SyncTarget } from '../sync/syncUtils'
+
+const DEFAULT_TRASH_LIMIT = 50
+const MAX_TRASH_LIMIT = 200
+
+const GOALS_CHANNELS = [
+  IpcChannels.GetGoals,
+  IpcChannels.AddGoal,
+  IpcChannels.UpdateGoal,
+  IpcChannels.UpdateGoals,
+  IpcChannels.DeleteGoal,
+  IpcChannels.DeleteGoals,
+  IpcChannels.GoalsGetDeleted,
+  IpcChannels.GoalsRestore,
+  IpcChannels.GoalsRestoreBatch,
+  IpcChannels.GoalsHardDelete,
+  IpcChannels.GoalsEmptyTrash,
+  IpcChannels.CarryGoal,
+  IpcChannels.CarryGoals,
+  IpcChannels.ReopenGoal,
+  IpcChannels.GoalsGetLoggedMinutes,
+  IpcChannels.SetGroupColor,
+  IpcChannels.DeleteGroupColor,
+  IpcChannels.RenameGroup
+] as const
 
 export interface GoalsIpcDependencies {
   goalsRepo: GoalsRepository
@@ -43,7 +50,7 @@ export interface GoalsIpcDependencies {
     assertSenderIsMainWindowOrPrompt: (
       event: Electron.IpcMainInvokeEvent | Electron.IpcMainEvent
     ) => void
-    assertSenderIsAppWindow?: (event: Electron.IpcMainInvokeEvent | Electron.IpcMainEvent) => void
+    assertSenderIsAppWindow: (event: Electron.IpcMainInvokeEvent | Electron.IpcMainEvent) => void
   }
   isQuitting?: () => boolean
 }
@@ -59,27 +66,16 @@ export class GoalsIpcController {
     const { goalsRepo, settingsRepo, analyticsService, learningService, syncAfterWrite, security } =
       this.deps
 
-    ipcMain.handle(IpcChannels.GetGoals, async (event, payload?: GetGoalsPayload) => {
-      if (security.assertSenderIsAppWindow) {
-        security.assertSenderIsAppWindow(event)
-      } else {
-        security.assertSenderIsMainWindowOrPrompt(event)
-      }
+    handleChannel(IpcChannels.GetGoals, 'app', security, async (_event, payload) => {
       if (this.deps.isQuitting?.()) return []
       if (!payload || !isValidDateString(payload.date)) return []
-      try {
-        const { date } = payload
-        // Only reads: the main process turns due learning revisions into tasks
-        if (date === goalsRepo.getTodayDate()) return await goalsRepo.getBoardGoals(date, true)
-        return await goalsRepo.getGoals(date)
-      } catch (err) {
-        logger.error('goals:ipc', `Failed to get goals for date ${payload.date}:`, err)
-        throw err
-      }
+      const { date } = payload
+      // Only reads: the main process turns due learning revisions into tasks
+      if (date === goalsRepo.getTodayDate()) return await goalsRepo.getBoardGoals(date, true)
+      return await goalsRepo.getGoals(date)
     })
 
-    ipcMain.handle(IpcChannels.AddGoal, async (event, payload?: AddGoalPayload) => {
-      security.assertSenderIsMainWindowOrPrompt(event)
+    handleChannel(IpcChannels.AddGoal, 'main_or_prompt', security, async (_event, payload) => {
       if (
         !payload ||
         !isValidDateString(payload.date) ||
@@ -88,210 +84,152 @@ export class GoalsIpcController {
       ) {
         throw new Error('Invalid AddGoal payload')
       }
-      try {
-        const {
-          date,
-          title,
-          deadline,
-          note,
-          groupTag,
-          groupColor,
-          sortOrder,
-          status,
-          learningTrackId,
-          learningStage,
-          goalType
-        } = payload
-        const goal = await goalsRepo.addGoal(
-          date,
-          title,
-          deadline,
-          note,
-          groupTag,
-          groupColor,
-          sortOrder,
-          status,
-          learningTrackId,
-          learningStage,
-          goalType
-        )
-        await learningService.onGoalsSaved([goal])
-        syncAfterWrite({ goalDates: [date] })
-        return goal
-      } catch (err) {
-        logger.error('goals:ipc', 'Failed to add goal:', err)
-        throw err
-      }
+      const {
+        date,
+        title,
+        deadline,
+        note,
+        groupTag,
+        groupColor,
+        sortOrder,
+        status,
+        learningTrackId,
+        learningStage,
+        goalType
+      } = payload
+      const goal = await goalsRepo.addGoal(
+        date,
+        title,
+        deadline,
+        note,
+        groupTag,
+        groupColor,
+        sortOrder,
+        status,
+        learningTrackId,
+        learningStage,
+        goalType
+      )
+      await learningService.onGoalsSaved([goal])
+      syncAfterWrite({ goalDates: [date] })
+      return goal
     })
 
-    ipcMain.handle(IpcChannels.UpdateGoal, async (event, payload?: UpdateGoalPayload) => {
-      security.assertSenderIsMainWindowOrPrompt(event)
+    handleChannel(IpcChannels.UpdateGoal, 'main_or_prompt', security, async (_event, payload) => {
       if (!payload || !isValidDateString(payload.date) || !isValidGoalObject(payload.goal)) {
         throw new Error('Invalid UpdateGoal payload')
       }
-      try {
-        const { date, goal } = payload
-        const before = learningService.captureStatuses([goal.id])
-        const updatedGoal = await goalsRepo.updateGoal(date, goal)
-        await learningService.onGoalsSaved([updatedGoal], before)
-        const targetDates = [date]
-        if (goal.date && goal.date !== date) {
-          targetDates.push(goal.date)
-        }
-        const today = goalsRepo.getTodayDate()
-        if (!targetDates.includes(today)) {
-          targetDates.push(today)
-        }
-        syncAfterWrite({ goalDates: targetDates })
-        return updatedGoal
-      } catch (err) {
-        logger.error('goals:ipc', 'Failed to update goal:', err)
-        throw err
+      const { date, goal } = payload
+      const before = learningService.captureStatuses([goal.id])
+      const updatedGoal = await goalsRepo.updateGoal(date, goal)
+      await learningService.onGoalsSaved([updatedGoal], before)
+      const targetDates = [date]
+      if (goal.date && goal.date !== date) {
+        targetDates.push(goal.date)
       }
+      const today = goalsRepo.getTodayDate()
+      if (!targetDates.includes(today)) {
+        targetDates.push(today)
+      }
+      syncAfterWrite({ goalDates: targetDates })
+      return updatedGoal
     })
 
-    ipcMain.handle(IpcChannels.UpdateGoals, async (event, payload?: UpdateGoalsPayload) => {
-      security.assertSenderIsMainWindow(event)
+    handleChannel(IpcChannels.UpdateGoals, 'main', security, async (_event, payload) => {
       if (!payload || !Array.isArray(payload.goals) || !payload.goals.every(isValidGoalObject)) {
         throw new Error('Invalid UpdateGoals payload')
       }
-      try {
-        const { goals } = payload
-        const before = learningService.captureStatuses(goals.map((g) => g.id))
-        const updatedGoals = await goalsRepo.updateGoals(goals)
-        await learningService.onGoalsSaved(updatedGoals, before)
-        const affectedDates = Array.from(new Set(goals.map((g) => g.date).filter(Boolean)))
-        const today = goalsRepo.getTodayDate()
-        if (!affectedDates.includes(today)) {
-          affectedDates.push(today)
-        }
-        syncAfterWrite({ goalDates: affectedDates.length > 0 ? affectedDates : undefined })
-        return updatedGoals
-      } catch (err) {
-        logger.error('goals:ipc', 'Failed to update goals in batch:', err)
-        throw err
+      const { goals } = payload
+      const before = learningService.captureStatuses(goals.map((g) => g.id))
+      const updatedGoals = await goalsRepo.updateGoals(goals)
+      await learningService.onGoalsSaved(updatedGoals, before)
+      const affectedDates = Array.from(new Set(goals.map((g) => g.date).filter(Boolean)))
+      const today = goalsRepo.getTodayDate()
+      if (!affectedDates.includes(today)) {
+        affectedDates.push(today)
       }
+      syncAfterWrite({ goalDates: affectedDates.length > 0 ? affectedDates : undefined })
+      return updatedGoals
     })
 
-    ipcMain.handle(IpcChannels.DeleteGoal, async (event, payload?: DeleteGoalPayload) => {
-      security.assertSenderIsMainWindow(event)
+    handleChannel(IpcChannels.DeleteGoal, 'main', security, async (_event, payload) => {
       if (!payload || !isValidId(payload.goalId)) throw new Error('Invalid DeleteGoal payload')
-      try {
-        const { goalId } = payload
-        const goalDate = await goalsRepo.deleteGoal(goalId)
-        syncAfterWrite(goalDate ? { goalDates: [goalDate] } : undefined)
-        return { success: true }
-      } catch (err) {
-        logger.error('goals:ipc', `Failed to delete goal ${payload.goalId}:`, err)
-        throw err
-      }
+      const goalDate = await goalsRepo.deleteGoal(payload.goalId)
+      syncAfterWrite(goalDate ? { goalDates: [goalDate] } : undefined)
+      return { success: true }
     })
 
-    ipcMain.handle(IpcChannels.DeleteGoals, async (event, payload?: DeleteGoalsPayload) => {
-      security.assertSenderIsMainWindow(event)
+    handleChannel(IpcChannels.DeleteGoals, 'main', security, async (_event, payload) => {
       if (!payload || !isValidIdArray(payload.goalIds)) {
         throw new Error('Invalid DeleteGoals payload')
       }
-      try {
-        const { goalIds } = payload
-        const { dates, count } = await goalsRepo.deleteGoals(goalIds)
-        syncAfterWrite(dates.length > 0 ? { goalDates: dates } : undefined)
-        return { success: true, count }
-      } catch (err) {
-        logger.error('goals:ipc', 'Failed to delete goals in batch:', err)
-        throw err
-      }
+      const { dates, count } = await goalsRepo.deleteGoals(payload.goalIds)
+      syncAfterWrite(dates.length > 0 ? { goalDates: dates } : undefined)
+      return { success: true, count }
     })
 
-    ipcMain.handle(
-      IpcChannels.GoalsGetDeleted,
-      async (event, payload?: { limit?: number; offset?: number; query?: string }) => {
-        security.assertSenderIsMainWindow(event)
-        try {
-          const limit = Math.max(1, Math.min(payload?.limit ?? 50, 200))
-          const offset = Math.max(0, payload?.offset ?? 0)
-          const query = typeof payload?.query === 'string' ? payload.query.trim() : undefined
-          const goals = await goalsRepo.getDeletedGoals(limit, offset, query)
-          const totalCount = await goalsRepo.getDeletedGoalsCount(query)
-          return { goals, totalCount }
-        } catch (err) {
-          logger.error('goals:ipc', 'Failed to get deleted goals:', err)
-          throw err
-        }
-      }
-    )
+    handleChannel(IpcChannels.GoalsGetDeleted, 'main', security, async (_event, payload) => {
+      const rawLimit = payload?.limit
+      const rawOffset = payload?.offset
+      const limit =
+        typeof rawLimit === 'number' && Number.isFinite(rawLimit)
+          ? Math.max(1, Math.min(Math.trunc(rawLimit), MAX_TRASH_LIMIT))
+          : DEFAULT_TRASH_LIMIT
+      const offset =
+        typeof rawOffset === 'number' && Number.isFinite(rawOffset)
+          ? Math.max(0, Math.trunc(rawOffset))
+          : 0
+      const query = typeof payload?.query === 'string' ? payload.query.trim() : undefined
+      const goals = await goalsRepo.getDeletedGoals(limit, offset, query)
+      const totalCount = await goalsRepo.getDeletedGoalsCount(query)
+      return { goals, totalCount }
+    })
 
-    ipcMain.handle(IpcChannels.GoalsRestore, async (event, payload?: RestoreGoalPayload) => {
-      security.assertSenderIsMainWindow(event)
+    handleChannel(IpcChannels.GoalsRestore, 'main', security, async (_event, payload) => {
       if (!payload || !isValidId(payload.goalId)) throw new Error('Invalid RestoreGoal payload')
-      try {
-        const { goalId } = payload
-        const restored = await goalsRepo.restoreGoal(goalId)
-        if (restored) {
-          syncAfterWrite({ goalDates: [restored.date] })
-        }
-        return restored
-      } catch (err) {
-        logger.error('goals:ipc', `Failed to restore goal ${payload.goalId}:`, err)
-        throw err
+      const restored = await goalsRepo.restoreGoal(payload.goalId)
+      if (restored) {
+        syncAfterWrite({ goalDates: [restored.date] })
       }
+      return restored
     })
 
-    ipcMain.handle(IpcChannels.GoalsRestoreBatch, async (event, payload?: RestoreGoalsPayload) => {
-      security.assertSenderIsMainWindow(event)
-      if (!payload || !isValidIdArray(payload.goalIds))
+    handleChannel(IpcChannels.GoalsRestoreBatch, 'main', security, async (_event, payload) => {
+      if (!payload || !isValidIdArray(payload.goalIds)) {
         throw new Error('Invalid RestoreGoals payload')
-      try {
-        const { goalIds } = payload
-        const restored = await goalsRepo.restoreGoals(goalIds)
-        if (restored.length > 0) {
-          const affectedDates = Array.from(new Set(restored.map((g) => g.date)))
-          syncAfterWrite({ goalDates: affectedDates })
-        }
-        return restored
-      } catch (err) {
-        logger.error('goals:ipc', 'Failed to restore goals in batch:', err)
-        throw err
       }
+      const restored = await goalsRepo.restoreGoals(payload.goalIds)
+      if (restored.length > 0) {
+        const affectedDates = Array.from(new Set(restored.map((g) => g.date)))
+        syncAfterWrite({ goalDates: affectedDates })
+      }
+      return restored
     })
 
-    ipcMain.handle(IpcChannels.GoalsHardDelete, async (event, payload?: HardDeleteGoalPayload) => {
-      security.assertSenderIsMainWindow(event)
+    handleChannel(IpcChannels.GoalsHardDelete, 'main', security, async (_event, payload) => {
       if (!payload || !isValidId(payload.goalId)) throw new Error('Invalid GoalsHardDelete payload')
-      try {
-        const result = await goalsRepo.hardDeleteGoal(payload.goalId)
-        if (result.success) {
-          syncAfterWrite({
-            syncPurged: true,
-            goalDates: result.date ? [result.date] : undefined
-          })
-        }
-        return { success: result.success }
-      } catch (err) {
-        logger.error('goals:ipc', `Failed to hard delete goal ${payload.goalId}:`, err)
-        throw err
+      const result = await goalsRepo.hardDeleteGoal(payload.goalId)
+      if (result.success) {
+        syncAfterWrite({
+          syncPurged: true,
+          goalDates: result.date ? [result.date] : undefined
+        })
       }
+      return { success: result.success }
     })
 
-    ipcMain.handle(IpcChannels.GoalsEmptyTrash, async (event) => {
-      security.assertSenderIsMainWindow(event)
-      try {
-        const { count, affectedDates } = await goalsRepo.emptyTrash()
-        if (count > 0) {
-          syncAfterWrite({
-            syncPurged: true,
-            goalDates: affectedDates.length > 0 ? affectedDates : undefined
-          })
-        }
-        return { success: true, count }
-      } catch (err) {
-        logger.error('goals:ipc', 'Failed to empty trash:', err)
-        throw err
+    handleChannel(IpcChannels.GoalsEmptyTrash, 'main', security, async () => {
+      const { count, affectedDates } = await goalsRepo.emptyTrash()
+      if (count > 0) {
+        syncAfterWrite({
+          syncPurged: true,
+          goalDates: affectedDates.length > 0 ? affectedDates : undefined
+        })
       }
+      return { success: true, count }
     })
 
-    ipcMain.handle(IpcChannels.CarryGoal, async (event, payload?: CarryGoalPayload) => {
-      security.assertSenderIsMainWindow(event)
+    handleChannel(IpcChannels.CarryGoal, 'main', security, async (_event, payload) => {
       if (
         !payload ||
         !isValidDateString(payload.fromDate) ||
@@ -300,19 +238,13 @@ export class GoalsIpcController {
       ) {
         throw new Error('Invalid CarryGoal payload')
       }
-      try {
-        const { fromDate, toDate, goalId } = payload
-        const goal = await goalsRepo.carryGoal(fromDate, toDate, goalId)
-        syncAfterWrite({ goalDates: [fromDate, toDate] })
-        return goal
-      } catch (err) {
-        logger.error('goals:ipc', `Failed to carry goal ${payload.goalId}:`, err)
-        throw err
-      }
+      const { fromDate, toDate, goalId } = payload
+      const goal = await goalsRepo.carryGoal(fromDate, toDate, goalId)
+      syncAfterWrite({ goalDates: [fromDate, toDate] })
+      return goal
     })
 
-    ipcMain.handle(IpcChannels.ReopenGoal, async (event, payload?: ReopenGoalPayload) => {
-      security.assertSenderIsMainWindow(event)
+    handleChannel(IpcChannels.ReopenGoal, 'main', security, async (_event, payload) => {
       if (
         !payload ||
         !isValidId(payload.goalId) ||
@@ -322,24 +254,18 @@ export class GoalsIpcController {
       ) {
         throw new Error('Invalid ReopenGoal payload')
       }
-      try {
-        const { goalId, toDate, title } = payload
-        const source = await goalsRepo.getGoalById(goalId)
-        const goal = await goalsRepo.reopenGoal(goalId, toDate, title)
-        // The learning track hears of it as a reopening, whichever copy goes on
-        if (source?.status === 'done') {
-          await learningService.onGoalsSaved([goal], new Map([[goal.id, 'done']]))
-        }
-        syncAfterWrite({ goalDates: Array.from(new Set([source?.date ?? toDate, toDate])) })
-        return goal
-      } catch (err) {
-        logger.error('goals:ipc', `Failed to reopen goal ${payload.goalId}:`, err)
-        throw err
+      const { goalId, toDate, title } = payload
+      const source = await goalsRepo.getGoalById(goalId)
+      const goal = await goalsRepo.reopenGoal(goalId, toDate, title)
+      // The learning track hears of it as a reopening, whichever copy goes on
+      if (source?.status === 'done') {
+        await learningService.onGoalsSaved([goal], new Map([[goal.id, 'done']]))
       }
+      syncAfterWrite({ goalDates: Array.from(new Set([source?.date ?? toDate, toDate])) })
+      return goal
     })
 
-    ipcMain.handle(IpcChannels.CarryGoals, async (event, payload?: CarryGoalsPayload) => {
-      security.assertSenderIsMainWindow(event)
+    handleChannel(IpcChannels.CarryGoals, 'main', security, async (_event, payload) => {
       if (
         !payload ||
         !isValidDateString(payload.fromDate) ||
@@ -348,32 +274,25 @@ export class GoalsIpcController {
       ) {
         throw new Error('Invalid CarryGoals payload')
       }
-      try {
-        const { fromDate, toDate, goalIds } = payload
-        const goals = await goalsRepo.carryGoals(fromDate, toDate, goalIds)
-        syncAfterWrite({ goalDates: [fromDate, toDate] })
-        return goals
-      } catch (err) {
-        logger.error('goals:ipc', 'Failed to carry goals in batch:', err)
-        throw err
-      }
+      const { fromDate, toDate, goalIds } = payload
+      const goals = await goalsRepo.carryGoals(fromDate, toDate, goalIds)
+      syncAfterWrite({ goalDates: [fromDate, toDate] })
+      return goals
     })
 
-    ipcMain.handle(IpcChannels.GoalsGetLoggedMinutes, async (event, goalIds?: string[]) => {
-      security.assertSenderIsMainWindowOrPrompt(event)
-      if (goalIds !== undefined && !isValidIdArray(goalIds)) {
-        throw new Error('Invalid GoalsGetLoggedMinutes payload')
-      }
-      try {
+    handleChannel(
+      IpcChannels.GoalsGetLoggedMinutes,
+      'main_or_prompt',
+      security,
+      async (_event, goalIds) => {
+        if (goalIds !== undefined && !isValidIdArray(goalIds)) {
+          throw new Error('Invalid GoalsGetLoggedMinutes payload')
+        }
         return await analyticsService.getGoalLoggedMinutesMap(goalIds)
-      } catch (err) {
-        logger.error('goals:ipc', 'Failed to get logged minutes map:', err)
-        throw err
       }
-    })
+    )
 
-    ipcMain.handle(IpcChannels.SetGroupColor, async (event, payload?: SetGroupColorPayload) => {
-      security.assertSenderIsMainWindow(event)
+    handleChannel(IpcChannels.SetGroupColor, 'main', security, async (_event, payload) => {
       if (
         !isValidGroupTag(payload?.tag) ||
         !isGroupColorId(payload.color) ||
@@ -381,88 +300,36 @@ export class GoalsIpcController {
       ) {
         throw new Error('Invalid SetGroupColor payload')
       }
-      try {
-        const { tag, color, recolorTasks } = payload
-        const affectedDates = await goalsRepo.updateGroupColorAcrossGoals(tag, color, recolorTasks)
-        syncAfterWrite({ syncSettings: true, goalDates: affectedDates })
-        return { success: true }
-      } catch (err) {
-        logger.error('goals:ipc', `Failed to set group color for tag ${payload.tag}:`, err)
-        throw err
-      }
+      const { tag, color, recolorTasks } = payload
+      const affectedDates = await goalsRepo.updateGroupColorAcrossGoals(tag, color, recolorTasks)
+      syncAfterWrite({ syncSettings: true, goalDates: affectedDates })
+      return { success: true }
     })
 
-    ipcMain.handle(
-      IpcChannels.DeleteGroupColor,
-      async (event, payload?: DeleteGroupColorPayload) => {
-        security.assertSenderIsMainWindow(event)
-        if (!isValidGroupTag(payload?.tag)) throw new Error('Invalid DeleteGroupColor payload')
-        try {
-          const { tag } = payload
-          settingsRepo.deleteGroupColor(tag)
-          syncAfterWrite({ syncSettings: true })
-          return { success: true }
-        } catch (err) {
-          logger.error('goals:ipc', `Failed to delete group color for tag ${payload.tag}:`, err)
-          throw err
-        }
-      }
-    )
+    handleChannel(IpcChannels.DeleteGroupColor, 'main', security, (_event, payload) => {
+      if (!isValidGroupTag(payload?.tag)) throw new Error('Invalid DeleteGroupColor payload')
+      settingsRepo.deleteGroupColor(payload.tag)
+      syncAfterWrite({ syncSettings: true })
+      return { success: true }
+    })
 
-    ipcMain.handle(IpcChannels.RenameGroup, async (event, payload?: RenameGroupPayload) => {
-      security.assertSenderIsMainWindow(event)
+    handleChannel(IpcChannels.RenameGroup, 'main', security, async (_event, payload) => {
       if (
         !isValidGroupTag(payload?.oldTag) ||
         typeof payload.newTag !== 'string' ||
-        payload.newTag.length > 100 ||
+        payload.newTag.length > MAX_GROUP_TAG_LENGTH ||
         (payload.newColor !== undefined && !isGroupColorId(payload.newColor))
       ) {
         throw new Error('Invalid RenameGroup payload')
       }
-      try {
-        const { oldTag, newTag, newColor } = payload
-        const affectedDates = await goalsRepo.renameGroupAcrossGoals(oldTag, newTag, newColor)
-        syncAfterWrite({ syncSettings: true, goalDates: affectedDates })
-        return { success: true }
-      } catch (err) {
-        logger.error(
-          'goals:ipc',
-          `Failed to rename group from ${payload.oldTag} to ${payload.newTag}:`,
-          err
-        )
-        throw err
-      }
+      const { oldTag, newTag, newColor } = payload
+      const affectedDates = await goalsRepo.renameGroupAcrossGoals(oldTag, newTag, newColor)
+      syncAfterWrite({ syncSettings: true, goalDates: affectedDates })
+      return { success: true }
     })
   }
 
   public destroy(): void {
-    const channels = [
-      IpcChannels.GetGoals,
-      IpcChannels.AddGoal,
-      IpcChannels.UpdateGoal,
-      IpcChannels.UpdateGoals,
-      IpcChannels.DeleteGoal,
-      IpcChannels.DeleteGoals,
-      IpcChannels.GoalsGetDeleted,
-      IpcChannels.GoalsRestore,
-      IpcChannels.GoalsRestoreBatch,
-      IpcChannels.GoalsHardDelete,
-      IpcChannels.GoalsEmptyTrash,
-      IpcChannels.CarryGoal,
-      IpcChannels.CarryGoals,
-      IpcChannels.ReopenGoal,
-      IpcChannels.GoalsGetLoggedMinutes,
-      IpcChannels.SetGroupColor,
-      IpcChannels.DeleteGroupColor,
-      IpcChannels.RenameGroup
-    ]
-
-    for (const channel of channels) {
-      try {
-        ipcMain.removeHandler(channel)
-      } catch (err) {
-        logger.warn('goals:ipc', `Failed to remove handler for ${channel}:`, err)
-      }
-    }
+    removeHandlers(GOALS_CHANNELS, 'goals:ipc')
   }
 }

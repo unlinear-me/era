@@ -1,7 +1,4 @@
-import fs from 'fs'
-import path from 'path'
 import crypto from 'crypto'
-import { logger } from '../platform/logger'
 import { type Task } from '@shared/types/task'
 import { type LogEntry } from '@shared/types/log'
 import { type SyncTarget } from '@shared/types/sync'
@@ -12,7 +9,6 @@ interface FileManifestEntry {
   remoteModifiedTime?: string
   /** Fingerprint of the local entries the last time they matched the remote file. */
   localHash?: string
-  localTimestamp: number
 }
 
 export interface SyncManifest {
@@ -76,13 +72,12 @@ const RATE_LIMIT_REASONS = new Set(['rateLimitExceeded', 'userRateLimitExceeded'
 
 export function isRetryableError(err: unknown): boolean {
   const e = err as {
-    response?: { status?: number }
     status?: number
     reason?: string
     code?: string
     cause?: { code?: string }
   } | null
-  const status = e?.response?.status ?? e?.status
+  const status = e?.status
   if (status !== undefined) {
     return (
       RETRYABLE_STATUS.has(status) || (status === 403 && RATE_LIMIT_REASONS.has(e?.reason ?? ''))
@@ -97,19 +92,19 @@ export async function withRetry<T>(
   maxAttempts = 3,
   baseDelayMs = 1000
 ): Promise<T> {
-  for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+  const attempts = Math.max(1, maxAttempts)
+  for (let attempt = 1; ; attempt++) {
     try {
       return await fn()
     } catch (err: unknown) {
-      if (!isRetryableError(err) || attempt === maxAttempts) throw err
+      if (!isRetryableError(err) || attempt >= attempts) throw err
       const delay = baseDelayMs * Math.pow(2, attempt - 1) + Math.random() * 500
       await new Promise((r) => setTimeout(r, delay))
     }
   }
-  throw new Error('Unreachable')
 }
 
-export function idSetsDiffer(a: { id: string }[], b: { id: string }[]): boolean {
+function idSetsDiffer(a: { id: string }[], b: { id: string }[]): boolean {
   if (a.length !== b.length) return true
   const setA = new Set(a.map((x) => x.id))
   for (const item of b) {
@@ -139,7 +134,9 @@ export function mergedDiffers<T extends { id: string }>(
   return false
 }
 
-const CLOCK_SKEW_TOLERANCE_MS = 60000
+export const CLOCK_SKEW_TOLERANCE_MS = 60_000
+/** A deletion wins a sync merge unless the other copy is newer by more than the clock tolerance. */
+export const OUTLIVE_DELETION_MS = CLOCK_SKEW_TOLERANCE_MS + 1_000
 
 /** Whether a deleted replica was deleted after the restore at `restoredAt`, which it still carries. */
 function hasSeenRestore(deleted: { restoredAt?: string }, restoredAt: string): boolean {
@@ -148,49 +145,37 @@ function hasSeenRestore(deleted: { restoredAt?: string }, restoredAt: string): b
   return !Number.isNaN(seen) && !Number.isNaN(restore) && seen >= restore
 }
 
+function restoredBeatsDeleted(
+  restored: { deletedAt?: string; restoredAt?: string },
+  deleted: { deletedAt?: string; restoredAt?: string },
+  restoredItemTime: number,
+  deletedItemTime: number
+): boolean {
+  if (
+    !restored.restoredAt ||
+    restored.deletedAt ||
+    !deleted.deletedAt ||
+    hasSeenRestore(deleted, restored.restoredAt)
+  ) {
+    return false
+  }
+  const restoredTime = new Date(restored.restoredAt).getTime()
+  const deletedTime = new Date(deleted.deletedAt).getTime()
+  if (!isNaN(restoredTime) && !isNaN(deletedTime)) {
+    return restoredTime >= deletedTime - CLOCK_SKEW_TOLERANCE_MS
+  }
+  return restoredItemTime >= deletedItemTime - CLOCK_SKEW_TOLERANCE_MS
+}
+
 export function shouldIncomingOverwrite<
   T extends { id: string; deletedAt?: string; restoredAt?: string }
 >(incoming: T, existing: T, getTime: (item: T) => number): boolean {
   const incomingTime = getTime(incoming)
   const existingTime = getTime(existing)
 
-  // 1. Explicit restoration intent overrides tombstones:
-  // If one replica has an explicit restore timestamp that is at or after (or concurrent with) the other's deletion,
-  // the restoration intent wins over the tombstone. A tombstone that already carries that restore (or a later
-  // one) was deleted after seeing it, so the restore has nothing left to undo and the normal rules decide.
-  if (
-    incoming.restoredAt &&
-    !incoming.deletedAt &&
-    existing.deletedAt &&
-    !hasSeenRestore(existing, incoming.restoredAt)
-  ) {
-    const restoredTime = new Date(incoming.restoredAt).getTime()
-    const deletedTime = new Date(existing.deletedAt).getTime()
-    if (!isNaN(restoredTime) && !isNaN(deletedTime)) {
-      if (restoredTime >= deletedTime - CLOCK_SKEW_TOLERANCE_MS) {
-        return true
-      }
-    } else if (incomingTime >= existingTime - CLOCK_SKEW_TOLERANCE_MS) {
-      return true
-    }
-  }
-
-  if (
-    existing.restoredAt &&
-    !existing.deletedAt &&
-    incoming.deletedAt &&
-    !hasSeenRestore(incoming, existing.restoredAt)
-  ) {
-    const restoredTime = new Date(existing.restoredAt).getTime()
-    const deletedTime = new Date(incoming.deletedAt).getTime()
-    if (!isNaN(restoredTime) && !isNaN(deletedTime)) {
-      if (restoredTime >= deletedTime - CLOCK_SKEW_TOLERANCE_MS) {
-        return false
-      }
-    } else if (existingTime >= incomingTime - CLOCK_SKEW_TOLERANCE_MS) {
-      return false
-    }
-  }
+  // 1. Explicit restoration intent overrides tombstones
+  if (restoredBeatsDeleted(incoming, existing, incomingTime, existingTime)) return true
+  if (restoredBeatsDeleted(existing, incoming, existingTime, incomingTime)) return false
 
   // 2. Tombstone priority:
   // If one replica is deleted and the other is active (without a newer restoredAt override):
@@ -286,92 +271,31 @@ export function reconcileEntries<T extends { id: string; deletedAt?: string; res
   return merged
 }
 
+function maxTimestamp(dates: unknown[]): number {
+  let max = 0
+  for (const d of dates) {
+    if (typeof d !== 'string' || d.trim().length === 0) continue
+    const t = new Date(d).getTime()
+    if (Number.isFinite(t) && t > max) max = t
+  }
+  return max
+}
+
 export function lifecycleTime(
   item: Task | { id: string; purgedAt?: string; createdAt?: string }
 ): number {
-  const dates = [
-    'createdAt' in item && typeof item.createdAt === 'string' ? item.createdAt : undefined,
-    'completedAt' in item && typeof (item as Task).completedAt === 'string'
-      ? (item as Task).completedAt
-      : undefined,
-    'deletedAt' in item && typeof item.deletedAt === 'string' ? item.deletedAt : undefined,
-    'restoredAt' in item && typeof (item as Task).restoredAt === 'string'
-      ? (item as Task).restoredAt
-      : undefined,
-    'reopenedAt' in item && typeof (item as Task).reopenedAt === 'string'
-      ? (item as Task).reopenedAt
-      : undefined,
-    'purgedAt' in item && typeof (item as { purgedAt?: string }).purgedAt === 'string'
-      ? (item as { purgedAt?: string }).purgedAt
-      : undefined,
-    'updatedAt' in item && typeof (item as Task).updatedAt === 'string'
-      ? (item as Task).updatedAt
-      : undefined
-  ].filter((d): d is string => typeof d === 'string' && d.trim().length > 0)
-  const timestamps = dates
-    .map((d) => new Date(d).getTime())
-    .filter((t) => !isNaN(t) && Number.isFinite(t))
-  return timestamps.length > 0 ? timestamps.reduce((max, t) => (t > max ? t : max), 0) : 0
+  const rec = item as Record<string, unknown>
+  return maxTimestamp([
+    rec.createdAt,
+    rec.completedAt,
+    rec.deletedAt,
+    rec.restoredAt,
+    rec.reopenedAt,
+    rec.purgedAt,
+    rec.updatedAt
+  ])
 }
 
 export function logLifecycleTime(item: LogEntry): number {
-  const dates = [item.timestamp, item.updatedAt].filter(
-    (d): d is string => typeof d === 'string' && d.trim().length > 0
-  )
-  const timestamps = dates
-    .map((d) => new Date(d).getTime())
-    .filter((t) => !isNaN(t) && Number.isFinite(t))
-  return timestamps.length > 0 ? timestamps.reduce((max, t) => (t > max ? t : max), 0) : 0
-}
-
-const fileWriteQueues = new Map<string, Promise<void>>()
-
-/** Windows refuses a rename for a moment while another program (an antivirus) has the file open. */
-const RENAME_RETRY_DELAYS_MS = [20, 50, 100, 200, 400]
-const TRANSIENT_RENAME_CODES = new Set(['EPERM', 'EACCES', 'EBUSY'])
-
-/** Replaces the file in one step, so a crash leaves either the old or the new content. */
-async function executeAtomicWriteJson(filePath: string, data: unknown): Promise<void> {
-  const content = JSON.stringify(data, null, 2)
-  const dir = path.dirname(filePath)
-  await fs.promises.mkdir(dir, { recursive: true })
-  const tempPath = path.join(
-    dir,
-    `.era-atomic-${Date.now()}-${Math.random().toString(36).slice(2)}.tmp`
-  )
-  await fs.promises.writeFile(tempPath, content, 'utf-8')
-  for (let attempt = 0; ; attempt++) {
-    try {
-      await fs.promises.rename(tempPath, filePath)
-      return
-    } catch (err: unknown) {
-      const code = (err as { code?: string })?.code
-      const delay = RENAME_RETRY_DELAYS_MS[attempt]
-      if (code && TRANSIENT_RENAME_CODES.has(code) && delay !== undefined) {
-        await new Promise((resolve) => setTimeout(resolve, delay))
-        continue
-      }
-      // The old file stays as it was; the caller logs the failure
-      await fs.promises.unlink(tempPath).catch((unlinkErr) => {
-        logger.debug('sync:utils', 'Failed to unlink temp file on atomicWrite error:', unlinkErr)
-      })
-      throw err
-    }
-  }
-}
-
-export async function atomicWriteJson(filePath: string, data: unknown): Promise<void> {
-  const previous = fileWriteQueues.get(filePath) || Promise.resolve()
-  const current = previous.then(
-    () => executeAtomicWriteJson(filePath, data),
-    () => executeAtomicWriteJson(filePath, data)
-  )
-  fileWriteQueues.set(filePath, current)
-  // Cleanup only: the caller handles a failed write through the promise returned below, so
-  // this branch must not leave a second, unhandled rejection
-  const forget = (): void => {
-    if (fileWriteQueues.get(filePath) === current) fileWriteQueues.delete(filePath)
-  }
-  current.then(forget, forget)
-  return current
+  return maxTimestamp([item.timestamp, item.updatedAt])
 }

@@ -97,22 +97,19 @@ export class PowerMonitorWatch {
 
   public destroy(): void {
     this.stopLockWatch()
+    const entries: Array<
+      ['suspend' | 'resume' | 'lock-screen' | 'unlock-screen', (() => void) | null]
+    > = [
+      ['suspend', this.suspendHandler],
+      ['resume', this.resumeHandler],
+      ['lock-screen', this.lockHandler],
+      ['unlock-screen', this.unlockHandler]
+    ]
     try {
-      if (this.suspendHandler) {
-        powerMonitor.removeListener('suspend', this.suspendHandler)
-        this.suspendHandler = null
-      }
-      if (this.resumeHandler) {
-        powerMonitor.removeListener('resume', this.resumeHandler)
-        this.resumeHandler = null
-      }
-      if (this.lockHandler) {
-        powerMonitor.removeListener('lock-screen', this.lockHandler)
-        this.lockHandler = null
-      }
-      if (this.unlockHandler) {
-        powerMonitor.removeListener('unlock-screen', this.unlockHandler)
-        this.unlockHandler = null
+      for (const [event, handler] of entries) {
+        if (handler) {
+          powerMonitor.removeListener(event as 'suspend', handler)
+        }
       }
     } catch (err) {
       logger.warn(
@@ -121,5 +118,9 @@ export class PowerMonitorWatch {
         err
       )
     }
+    this.suspendHandler = null
+    this.resumeHandler = null
+    this.lockHandler = null
+    this.unlockHandler = null
   }
 }

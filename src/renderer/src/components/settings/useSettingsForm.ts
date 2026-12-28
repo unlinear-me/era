@@ -1,5 +1,10 @@
 import { useState, useEffect, useRef } from 'react'
-import { type AppSettings, type ThemeMode } from '@shared/types/settings'
+import {
+  DEFAULT_DAILY_FOCUS_TARGET_MINUTES,
+  DEFAULT_SESSION_MINUTES,
+  type AppSettings,
+  type ThemeMode
+} from '@shared/types/settings'
 import { type SyncTarget } from '@shared/types/sync'
 import { useToast } from '@/lib/useToast'
 
@@ -41,13 +46,9 @@ export function useSettingsForm({
   onExternalSync
 }: UseSettingsFormOptions): UseSettingsFormResult {
   const toast = useToast()
-  const toastRef = useRef(toast)
-  useEffect(() => {
-    toastRef.current = toast
-  }, [toast])
 
-  const [interval, setInterval_] = useState(45)
-  const [dailyFocusTarget, setDailyFocusTarget] = useState(480)
+  const [interval, setInterval_] = useState(DEFAULT_SESSION_MINUTES)
+  const [dailyFocusTarget, setDailyFocusTarget] = useState(DEFAULT_DAILY_FOCUS_TARGET_MINUTES)
   const [openAtLogin, setOpenAtLogin] = useState(true)
   const [showWidget, setShowWidget] = useState(true)
   const [autoCheckUpdates, setAutoCheckUpdates] = useState(true)
@@ -245,7 +246,7 @@ export function useSettingsForm({
       } catch (err) {
         pendingPatchRef.current = { ...currentPatch, ...pendingPatchRef.current }
         console.error('Failed to save settings:', err)
-        toastRef.current.error('Failed to save settings', 'Settings')
+        toast.error('Failed to save settings', 'Settings')
       }
     }
 
@@ -267,7 +268,8 @@ export function useSettingsForm({
     autoDownloadUpdates,
     loaded,
     onSettingsSaved,
-    onIntervalChange
+    onIntervalChange,
+    toast
   ])
 
   return {

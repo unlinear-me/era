@@ -1,4 +1,6 @@
 import { useEffect, useRef } from 'react'
+import { type AppTab } from '@shared/types/navigation'
+import { type HeatmapData } from '@shared/types/log'
 import { type BreakNudgePayload } from '@shared/types/session'
 import { type Task } from '@shared/types/task'
 import { type useToast } from '@/lib/useToast'
@@ -8,9 +10,9 @@ export interface UseAppGlobalListenersParams {
   loading: boolean
   logsLength: number
   todayGoals: Task[]
-  heatmapData: Record<string, unknown> | null | undefined
-  toastRef: React.MutableRefObject<ReturnType<typeof useToast>>
-  setTab: (tab: 'today' | 'goals' | 'horizons' | 'review' | 'settings') => void
+  heatmapData: HeatmapData | null | undefined
+  toast: ReturnType<typeof useToast>
+  setTab: (tab: AppTab) => void
   setIsShortcutGuideOpen: React.Dispatch<React.SetStateAction<boolean>>
   setIsSearchOpen: React.Dispatch<React.SetStateAction<boolean>>
   setIsQuickCaptureOpen: React.Dispatch<React.SetStateAction<boolean>>
@@ -24,7 +26,7 @@ export function useAppGlobalListeners({
   logsLength,
   todayGoals,
   heatmapData,
-  toastRef,
+  toast,
   setTab,
   setIsShortcutGuideOpen,
   setIsSearchOpen,
@@ -79,7 +81,7 @@ export function useAppGlobalListeners({
       }
     }
     window.addEventListener('keydown', handleKeyDown)
-    const cleanupIpc = window.api.events.onQuickCapture?.(() => {
+    const cleanupIpc = window.api.events.onQuickCapture(() => {
       setIsQuickCaptureOpen(true)
     })
     return () => {
@@ -112,7 +114,7 @@ export function useAppGlobalListeners({
         const ver = updateState.availableUpdate.version
         if (ver !== lastNotifiedVersionRef.current) {
           lastNotifiedVersionRef.current = ver
-          toastRef.current.show(`era v${ver} is now available.`, {
+          toast.show(`era v${ver} is now available.`, {
             title: 'Update Available',
             type: 'info',
             action: {
@@ -122,7 +124,7 @@ export function useAppGlobalListeners({
           })
         }
       } else if (updateState.status === 'downloaded' && updateState.availableUpdate?.version) {
-        toastRef.current.show(`era v${updateState.availableUpdate.version} is ready to install.`, {
+        toast.show(`era v${updateState.availableUpdate.version} is ready to install.`, {
           title: 'Update Ready',
           type: 'success',
           action: {
@@ -139,7 +141,7 @@ export function useAppGlobalListeners({
     return () => {
       cleanup?.()
     }
-  }, [setTab, toastRef])
+  }, [setTab, toast])
 
   // Automatic detection of onboarding
   useEffect(() => {

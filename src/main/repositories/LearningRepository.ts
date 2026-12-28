@@ -7,9 +7,7 @@ import {
   type LearningStage
 } from '@shared/types/learning'
 import { localDateStr, shiftDate } from '@shared/date'
-
-/** A deletion wins a sync merge unless the other copy is newer by more than the clock tolerance. */
-const OUTLIVE_DELETION_MS = 61_000
+import { OUTLIVE_DELETION_MS } from '../sync/syncUtils'
 
 /**
  * Skips the scheduled stages whose task is about to be deleted for good, so the track can go on.
@@ -77,7 +75,6 @@ export class LearningRepository {
     upsertTrack: Database.Statement
     relinkTrack: Database.Statement
     getAllTracksIncludingDeleted: Database.Statement
-    updateTrack: Database.Statement
     getTrackById: Database.Statement
     getTrackByOriginalGoalId: Database.Statement
     getActiveTracks: Database.Statement
@@ -157,30 +154,6 @@ export class LearningRepository {
       `),
       getAllTracksIncludingDeleted: this.db.prepare(`
         SELECT * FROM learning_tracks ORDER BY originDate DESC
-      `),
-      updateTrack: this.db.prepare(`
-        UPDATE learning_tracks SET
-          title = @title,
-          originalGoalId = @originalGoalId,
-          originDate = @originDate,
-          currentStage = @currentStage,
-          status = @status,
-          day1Date = @day1Date,
-          day1Status = @day1Status,
-          day1GoalId = @day1GoalId,
-          day1CompletedAt = @day1CompletedAt,
-          day7Date = @day7Date,
-          day7Status = @day7Status,
-          day7GoalId = @day7GoalId,
-          day7CompletedAt = @day7CompletedAt,
-          day30Date = @day30Date,
-          day30Status = @day30Status,
-          day30GoalId = @day30GoalId,
-          day30CompletedAt = @day30CompletedAt,
-          note = @note,
-          updatedAt = @updatedAt,
-          deletedAt = @deletedAt
-        WHERE id = @id
       `),
       getTrackById: this.db.prepare(`
         SELECT * FROM learning_tracks WHERE id = ? AND deletedAt IS NULL

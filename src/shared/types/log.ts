@@ -44,7 +44,7 @@ export type HeatmapBreakdown = {
   focusMinutes: number
 }
 
-export type HeatmapData = Record<string, number | HeatmapBreakdown>
+export type HeatmapData = Record<string, HeatmapBreakdown>
 
 export type GetLogsPayload = {
   date: string

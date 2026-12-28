@@ -7,12 +7,10 @@ import type { LearningTrack } from '@shared/types/learning'
 import type { HorizonGoal } from '@shared/types/horizonGoal'
 import type { LogEntry } from '@shared/types/log'
 import type { Task } from '@shared/types/task'
+import { OUTLIVE_DELETION_MS } from '../sync/syncUtils'
 
 type Row = { id: string; updatedAt?: string; deletedAt?: string | null }
 type LogRow = LogEntry & { date: string }
-
-/** A deletion wins a sync merge unless the other copy is newer by more than the clock tolerance. */
-const OUTLIVE_DELETION_MS = 61_000
 
 type TableName = 'learning_tracks' | 'horizon_goals' | 'daily_goals'
 

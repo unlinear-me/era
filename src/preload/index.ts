@@ -1,7 +1,7 @@
 import { contextBridge, ipcRenderer, type IpcRendererEvent } from 'electron'
 import { IpcChannels } from '@shared/types/ipc'
 import { type IpcEventMap, type IpcInvokeMap, type IpcSendMap } from '@shared/ipcContract'
-import { type ThemeMode } from '@shared/types/settings'
+import { THEME_STORAGE_KEY, type ThemeMode } from '@shared/types/settings'
 import { type EraAPI } from '@shared/api'
 
 function invoke<C extends keyof IpcInvokeMap>(
@@ -131,7 +131,7 @@ export const api: EraAPI = {
     getInitialTheme: (): ThemeMode => {
       try {
         if (typeof localStorage !== 'undefined') {
-          const stored = localStorage.getItem('era-theme')
+          const stored = localStorage.getItem(THEME_STORAGE_KEY)
           if (stored === 'light' || stored === 'dark' || stored === 'system') {
             return stored
           }
@@ -171,13 +171,8 @@ export const api: EraAPI = {
   }
 }
 
-if (process.contextIsolated) {
-  try {
-    contextBridge.exposeInMainWorld('api', api)
-  } catch (error) {
-    console.error('Failed to expose api bridge in main world:', error)
-  }
-} else if (typeof window !== 'undefined') {
-  // @ts-ignore (define in dts)
-  window.api = api
+try {
+  contextBridge.exposeInMainWorld('api', api)
+} catch (error) {
+  console.error('Failed to expose api bridge in main world:', error)
 }

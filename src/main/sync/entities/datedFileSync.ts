@@ -11,10 +11,10 @@ import { logger } from '../../platform/logger'
 import type { DataManager } from '../../db/dataManager'
 import type { LogEntry } from '@shared/types/log'
 import type { Task } from '@shared/types/task'
+import { DATE_RE } from '@shared/date'
 import { remoteFileChanged, type SyncContext } from './SyncContext'
 
 const CONCURRENCY_LIMIT = 10
-const DATE_RE = /^\d{4}-\d{2}-\d{2}$/
 const MONTH_RE = /^\d{4}-\d{2}$/
 
 export interface SyncableEntry {
@@ -163,8 +163,7 @@ async function syncMonth<T extends SyncableEntry>(
       fileId: res?.fileId ?? remoteFile?.id,
       checksum,
       remoteModifiedTime: res ? res.modifiedTime : remoteFile?.modifiedTime,
-      localHash,
-      localTimestamp: 0
+      localHash
     }
   }
 
@@ -242,8 +241,7 @@ async function syncMonth<T extends SyncableEntry>(
       fileId: remoteFile.id,
       checksum: remoteFile.md5Checksum,
       remoteModifiedTime: remoteFile.modifiedTime,
-      localHash,
-      localTimestamp: 0
+      localHash
     }
   }
 }

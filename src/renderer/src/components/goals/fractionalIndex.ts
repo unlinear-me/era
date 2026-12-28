@@ -166,6 +166,23 @@ function isMonotonicAndSpacious(goals: Task[], minGap = 50): boolean {
   return true
 }
 
+function normalizeToThousands(
+  newGoals: Task[],
+  insertedIds: Set<string>
+): { newGoalsInOrder: Task[]; changedGoals: Task[] } {
+  const changedGoals: Task[] = []
+  const newGoalsInOrder = newGoals.map((g, idx) => {
+    const targetSortOrder = (idx + 1) * 1000
+    if (insertedIds.has(g.id) || g.sortOrder !== targetSortOrder) {
+      const updated: Task = { ...g, sortOrder: targetSortOrder }
+      changedGoals.push(updated)
+      return updated
+    }
+    return g
+  })
+  return { newGoalsInOrder, changedGoals }
+}
+
 export function rebalanceGoals(
   existingGoalsInOrder: Task[],
   insertIndex: number,
@@ -186,25 +203,7 @@ export function rebalanceGoals(
   // For small unnormalized lists, perform a clean full normalization to multiples of 1000.
   // If existing goals are already monotonic and spacious, allow localized windowing so unchanged items are not rewritten.
   if (n <= 5 && !isExistingSpacious) {
-    const changedGoals: Task[] = []
-    const newGoalsInOrder = newGoals.map((g, idx) => {
-      const targetSortOrder = (idx + 1) * 1000
-      const isInserted = insertedIds.has(g.id)
-      const orderChanged = g.sortOrder !== targetSortOrder
-
-      if (isInserted || orderChanged) {
-        const updated: Task = {
-          ...g,
-          sortOrder: targetSortOrder
-        }
-        changedGoals.push(updated)
-        return updated
-      }
-
-      return g
-    })
-
-    return { newGoalsInOrder, changedGoals }
+    return normalizeToThousands(newGoals, insertedIds)
   }
 
   // For larger lists, attempt localized window rebalancing around insertion point
@@ -346,9 +345,7 @@ export function rebalanceGoals(
     const newGoalsInOrder = newGoals.map((g, idx) => {
       if (idx >= bestWindow!.startIdx && idx <= bestWindow!.endIdx) {
         let target: number
-        if (bestWindow!.type === 'between') {
-          target = bestWindow!.lower! + bestWindow!.step * (idx - bestWindow!.startIdx + 1)
-        } else if (bestWindow!.type === 'start') {
+        if (bestWindow!.type === 'start') {
           target = bestWindow!.step * (idx + 1)
         } else if (bestWindow!.type === 'start_negative') {
           target = bestWindow!.lower! - (bestWindow!.endIdx - idx + 1) * bestWindow!.step
@@ -393,23 +390,5 @@ export function rebalanceGoals(
   }
 
   // Fallback to full normalization if local windowing could not find sufficient gap
-  const changedGoals: Task[] = []
-  const newGoalsInOrder = newGoals.map((g, idx) => {
-    const targetSortOrder = (idx + 1) * 1000
-    const isInserted = insertedIds.has(g.id)
-    const orderChanged = g.sortOrder !== targetSortOrder
-
-    if (isInserted || orderChanged) {
-      const updated: Task = {
-        ...g,
-        sortOrder: targetSortOrder
-      }
-      changedGoals.push(updated)
-      return updated
-    }
-
-    return g
-  })
-
-  return { newGoalsInOrder, changedGoals }
+  return normalizeToThousands(newGoals, insertedIds)
 }

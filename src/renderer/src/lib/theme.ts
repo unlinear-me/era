@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback } from 'react'
-import { type ThemeMode } from '@shared/types/settings'
+import { THEME_STORAGE_KEY, type ThemeMode } from '@shared/types/settings'
 
 let inMemoryTheme: ThemeMode | null = null
 
@@ -21,9 +21,10 @@ export function getStoredTheme(): ThemeMode {
   return 'system'
 }
 
-function resolveIsDark(theme: ThemeMode): boolean {
+function resolveIsDark(theme: ThemeMode, systemPrefersDark?: boolean): boolean {
   if (theme === 'dark') return true
   if (theme === 'light') return false
+  if (systemPrefersDark !== undefined) return systemPrefersDark
   if (window.matchMedia) {
     return window.matchMedia('(prefers-color-scheme: dark)').matches
   }
@@ -34,17 +35,13 @@ export function applyTheme(theme: ThemeMode, broadcast = false): void {
   inMemoryTheme = theme
   try {
     if (typeof localStorage !== 'undefined') {
-      localStorage.setItem('era-theme', theme)
+      localStorage.setItem(THEME_STORAGE_KEY, theme)
     }
   } catch (err) {
-    console.warn('theme: localStorage.setItem era-theme failed:', err)
+    console.warn(`theme: localStorage.setItem ${THEME_STORAGE_KEY} failed:`, err)
   }
   const isDark = resolveIsDark(theme)
-  if (isDark) {
-    document.documentElement.classList.add('dark')
-  } else {
-    document.documentElement.classList.remove('dark')
-  }
+  document.documentElement.classList.toggle('dark', isDark)
   if (broadcast) {
     window.dispatchEvent(new CustomEvent('era-theme-change', { detail: theme }))
     const isSecondaryWindow =
@@ -61,17 +58,11 @@ export function applyTheme(theme: ThemeMode, broadcast = false): void {
 
 export function useTheme(): [ThemeMode, (theme: ThemeMode, broadcast?: boolean) => void, boolean] {
   const [theme, setThemeState] = useState<ThemeMode>(getStoredTheme)
-  const [isDark, setIsDark] = useState<boolean>(() => resolveIsDark(getStoredTheme()))
+  const [systemDark, setSystemDark] = useState<boolean>(() => resolveIsDark('system'))
 
   const setTheme = useCallback((newTheme: ThemeMode, broadcast = true) => {
-    let changed = false
-    setThemeState((prev) => {
-      if (prev === newTheme) return prev
-      changed = true
-      setIsDark(resolveIsDark(newTheme))
-      return newTheme
-    })
-    if (changed || inMemoryTheme !== newTheme) {
+    setThemeState(newTheme)
+    if (inMemoryTheme !== newTheme) {
       applyTheme(newTheme, broadcast)
     }
   }, [])
@@ -80,25 +71,15 @@ export function useTheme(): [ThemeMode, (theme: ThemeMode, broadcast?: boolean) 
     const handleThemeChange = (e: Event): void => {
       const customEvent = e as CustomEvent<ThemeMode>
       if (customEvent.detail) {
-        setThemeState((prev) => {
-          if (prev === customEvent.detail) return prev
-          setIsDark(resolveIsDark(customEvent.detail))
-          return customEvent.detail
-        })
+        setThemeState(customEvent.detail)
       }
     }
 
     const mediaQuery = window.matchMedia('(prefers-color-scheme: dark)')
     const handleMediaChange = (): void => {
-      const current = getStoredTheme()
-      if (current === 'system') {
-        const nextDark = mediaQuery.matches
-        setIsDark(nextDark)
-        if (nextDark) {
-          document.documentElement.classList.add('dark')
-        } else {
-          document.documentElement.classList.remove('dark')
-        }
+      setSystemDark(mediaQuery.matches)
+      if (getStoredTheme() === 'system') {
+        document.documentElement.classList.toggle('dark', mediaQuery.matches)
       }
     }
 
@@ -108,11 +89,7 @@ export function useTheme(): [ThemeMode, (theme: ThemeMode, broadcast?: boolean) 
     let cleanupIpc: (() => void) | undefined
     if (window.api?.theme?.onThemeUpdated) {
       cleanupIpc = window.api.theme.onThemeUpdated((nextTheme: ThemeMode) => {
-        setThemeState((prev) => {
-          if (prev === nextTheme) return prev
-          setIsDark(resolveIsDark(nextTheme))
-          return nextTheme
-        })
+        setThemeState(nextTheme)
         applyTheme(nextTheme, false)
       })
     }
@@ -124,5 +101,5 @@ export function useTheme(): [ThemeMode, (theme: ThemeMode, broadcast?: boolean) 
     }
   }, [])
 
-  return [theme, setTheme, isDark]
+  return [theme, setTheme, resolveIsDark(theme, systemDark)]
 }

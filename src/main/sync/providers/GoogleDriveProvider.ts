@@ -1,12 +1,27 @@
 import type { drive_v3 } from '../driveClient'
 import { withRetry } from '../syncUtils'
-import { isGoogleOAuthConfigured } from '@shared/config'
 import { logger } from '../../platform/logger'
 import type { SyncStorageProvider, RemoteFileInfo, RemoteWriteResult } from '../SyncStorageProvider'
 
 export interface GoogleDriveProviderOptions {
   getDriveClient: () => drive_v3.Drive | null
   isConnected: () => boolean
+}
+
+function toRemoteFileInfo(file: drive_v3.Schema$File, fallbackName = ''): RemoteFileInfo {
+  const rawSize = (file as { size?: string | number }).size
+  return {
+    name: file.name || fallbackName,
+    id: file.id || undefined,
+    modifiedTime: file.modifiedTime || undefined,
+    md5Checksum: file.md5Checksum || undefined,
+    size:
+      typeof rawSize === 'string'
+        ? Number(rawSize)
+        : typeof rawSize === 'number'
+          ? rawSize
+          : undefined
+  }
 }
 
 function toWriteResult(file?: drive_v3.Schema$File): RemoteWriteResult {
@@ -34,20 +49,8 @@ export class GoogleDriveProvider implements SyncStorageProvider {
     this.checkConnected = options.isConnected
   }
 
-  public isConfigured(): boolean {
-    return isGoogleOAuthConfigured()
-  }
-
   public isConnected(): boolean {
     return Boolean(this.checkConnected() && this.getDrive())
-  }
-
-  public async connect(): Promise<{ success: boolean; error?: string }> {
-    return { success: this.isConnected() }
-  }
-
-  public async disconnect(): Promise<void> {
-    // No-op for the provider itself
   }
 
   public async getAccountId(): Promise<string> {
@@ -92,38 +95,11 @@ export class GoogleDriveProvider implements SyncStorageProvider {
       }
     }
 
-    const deduplicated: RemoteFileInfo[] = unnamedFiles.map((f) => {
-      const rawSize = (f as { size?: string | number }).size
-      return {
-        name: f.name || '',
-        id: f.id || undefined,
-        modifiedTime: f.modifiedTime || undefined,
-        md5Checksum: f.md5Checksum || undefined,
-        size:
-          typeof rawSize === 'string'
-            ? Number(rawSize)
-            : typeof rawSize === 'number'
-              ? rawSize
-              : undefined
-      }
-    })
+    const deduplicated: RemoteFileInfo[] = unnamedFiles.map((f) => toRemoteFileInfo(f))
 
     for (const [name, files] of filesByName.entries()) {
       if (files.length === 1) {
-        const f = files[0]
-        const rawSize = (f as { size?: string | number }).size
-        deduplicated.push({
-          name: f.name || name,
-          id: f.id || undefined,
-          modifiedTime: f.modifiedTime || undefined,
-          md5Checksum: f.md5Checksum || undefined,
-          size:
-            typeof rawSize === 'string'
-              ? Number(rawSize)
-              : typeof rawSize === 'number'
-                ? rawSize
-                : undefined
-        })
+        deduplicated.push(toRemoteFileInfo(files[0], name))
       } else {
         files.sort((a, b) => {
           const tA = a.modifiedTime ? new Date(a.modifiedTime).getTime() : 0
@@ -133,19 +109,7 @@ export class GoogleDriveProvider implements SyncStorageProvider {
         const newest = files[0]
         const duplicateIds = files.slice(1).flatMap((f) => (f.id ? [f.id] : []))
         if (duplicateIds.length > 0) this.duplicateIds.set(name, duplicateIds)
-        const rawSize = (newest as { size?: string | number }).size
-        deduplicated.push({
-          name: newest.name || name,
-          id: newest.id || undefined,
-          modifiedTime: newest.modifiedTime || undefined,
-          md5Checksum: newest.md5Checksum || undefined,
-          size:
-            typeof rawSize === 'string'
-              ? Number(rawSize)
-              : typeof rawSize === 'number'
-                ? rawSize
-                : undefined
-        })
+        deduplicated.push(toRemoteFileInfo(newest, name))
       }
     }
 

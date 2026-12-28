@@ -4,26 +4,47 @@ import { makeLog } from '../support/factories'
 import { wipeAllTables } from '../../src/main/db/databaseWipe'
 
 describe('HorizonGoalsRepository', () => {
-  it('supports CRUD across all five horizons with strict upward parent rules', () => {
+  it('supports CRUD across all eight horizons with strict upward parent rules', () => {
     const data = openData()
     const repo = data.horizonGoalsRepo
 
     const life = repo.addGoal({ horizon: 'life', periodKey: 'life', title: 'Live meaningfully' })
+    const thirtyYears = repo.addGoal({
+      horizon: 'thirty_years',
+      periodKey: '2010-2039',
+      title: 'Build a durable body of work',
+      parentGoalId: life.id
+    })
     const year = repo.addGoal({
       horizon: 'year',
       periodKey: '2026',
       title: 'Ship era v2',
-      parentGoalId: life.id // skipping decade & month allowed
+      parentGoalId: thirtyYears.id // skipping decade allowed
+    })
+    const halfYear = repo.addGoal({
+      horizon: 'half_year',
+      periodKey: '2026-H2',
+      title: 'Launch v2 beta',
+      parentGoalId: year.id
+    })
+    const quarter = repo.addGoal({
+      horizon: 'quarter',
+      periodKey: '2026-Q4',
+      title: 'Finish horizons feature',
+      parentGoalId: halfYear.id
     })
     const week = repo.addGoal({
       horizon: 'week',
       periodKey: '2026-W51',
-      title: 'Finish horizons feature',
-      parentGoalId: year.id
+      title: 'Complete horizon UI',
+      parentGoalId: quarter.id
     })
 
     expect(repo.getGoals('week', '2026-W51').map((g) => g.id)).toEqual([week.id])
-    expect(repo.getGoalById(week.id)?.parentGoalId).toBe(year.id)
+    expect(repo.getGoals('quarter', '2026-Q4').map((g) => g.id)).toEqual([quarter.id])
+    expect(repo.getGoals('half_year', '2026-H2').map((g) => g.id)).toEqual([halfYear.id])
+    expect(repo.getGoals('thirty_years', '2010-2039').map((g) => g.id)).toEqual([thirtyYears.id])
+    expect(repo.getGoalById(week.id)?.parentGoalId).toBe(quarter.id)
 
     // Same level or downward parent must be rejected
     expect(() =>

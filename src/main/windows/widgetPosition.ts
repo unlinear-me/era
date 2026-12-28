@@ -3,7 +3,7 @@ import { join } from 'path'
 import { existsSync, readFileSync } from 'fs'
 import { IpcChannels } from '@shared/types/ipc'
 import { logger } from '../platform/logger'
-import { atomicWriteJson } from '../sync/syncUtils'
+import { atomicWriteJson } from '../platform/atomicWrite'
 import { ensureWidgetTopmost, widgetState } from './widgetState'
 import {
   WINDOW_HEIGHT,
@@ -12,8 +12,6 @@ import {
   getDefaultWidgetPosition,
   isPositionInsideAnyDisplay
 } from './widgetGeometry'
-
-const POS_VERSION = 3
 
 function getPosFilePath(): string {
   return join(app.getPath('userData'), 'widget-pos.json')
@@ -29,13 +27,8 @@ export function loadSavedPosition(): { x: number; y: number } | null {
     const file = getPosFilePath()
     if (existsSync(file)) {
       const data = JSON.parse(readFileSync(file, 'utf-8'))
-      // Only restore if saved with valid version and currently inside a connected display
-      if (
-        data &&
-        data.v === POS_VERSION &&
-        typeof data.x === 'number' &&
-        typeof data.y === 'number'
-      ) {
+      // Only restore if valid coordinates and currently inside a connected display
+      if (data && typeof data.x === 'number' && typeof data.y === 'number') {
         if (!isPositionInsideAnyDisplay(data.x, data.y)) {
           return null
         }
@@ -63,7 +56,7 @@ export async function savePosition(x: number, y: number): Promise<void> {
     pendingPositionToWrite = null
     try {
       const file = getPosFilePath()
-      await atomicWriteJson(file, { ...pos, v: POS_VERSION })
+      await atomicWriteJson(file, pos)
     } catch (err) {
       logger.warn('main:widget', 'Failed to persist widget position:', err)
     }

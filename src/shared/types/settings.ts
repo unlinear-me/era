@@ -3,13 +3,17 @@ import type { SortOption } from './task'
 export const THEME_MODES = ['system', 'dark', 'light'] as const
 export type ThemeMode = (typeof THEME_MODES)[number]
 
+export const THEME_STORAGE_KEY = 'era-theme'
+export const DEFAULT_SESSION_MINUTES = 45
+export const DEFAULT_DAILY_FOCUS_TARGET_MINUTES = 480
+export const MAX_DAILY_TARGET_MINUTES = 24 * 60
+
 export type CloudSyncProvider = 'none' | 'google-drive'
 
 export type AppSettings = {
   theme?: ThemeMode
   sessionDurationMinutes: number
   dailyFocusTargetMinutes?: number
-  /** A running session pauses after this long without keyboard or mouse input; 0 turns it off. */
   openAtLogin: boolean
   showWidget?: boolean
   customShortcuts?: Record<string, string>
