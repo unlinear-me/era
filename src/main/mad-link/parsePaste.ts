@@ -23,13 +23,13 @@ export interface ParsedPasteResult {
   rejected: Array<{ line: number; reason: string }>
 }
 
-/** Splits a line by unescaped `|`, converting `\|` into literal `|`. */
+/** Splits a line by unescaped `|`, decoding `\|` and `\\`. */
 function splitPipeFields(line: string): string[] {
   const fields: string[] = []
   let current = ''
   for (let i = 0; i < line.length; i++) {
-    if (line[i] === '\\' && line[i + 1] === '|') {
-      current += '|'
+    if (line[i] === '\\' && (line[i + 1] === '|' || line[i + 1] === '\\')) {
+      current += line[i + 1]
       i++
     } else if (line[i] === '|') {
       fields.push(current.trim())

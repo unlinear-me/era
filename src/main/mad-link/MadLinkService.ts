@@ -300,25 +300,27 @@ export class MadLinkService {
       const slug = entry.name.slice(0, -'.jsonl'.length)
       if (!MAD_SLUG_RE.test(slug)) continue
       const candidate = path.join(logDir, entry.name)
+      const prefix = realRoot.endsWith(path.sep) ? realRoot : `${realRoot}${path.sep}`
+      const flags = fs.constants.O_RDONLY | (fs.constants.O_NOFOLLOW ?? 0)
+      let raw: string
       let realFile: string
-      let stat: fs.Stats
+      let sig: string
+      let handle: fs.promises.FileHandle | undefined
       try {
-        const lstat = fs.lstatSync(candidate)
-        if (lstat.isSymbolicLink() || !lstat.isFile()) continue
         realFile = fs.realpathSync(candidate)
-        const prefix = realRoot.endsWith(path.sep) ? realRoot : `${realRoot}${path.sep}`
         if (!realFile.startsWith(prefix)) continue
-        stat = fs.statSync(realFile)
+        handle = await fs.promises.open(realFile, flags)
+        const stat = await handle.stat()
         if (!stat.isFile() || stat.size > MAD_MAX_FILE_BYTES) continue
+        folderSlugs.push(slug)
+        sig = `${stat.size}:${stat.mtimeMs}`
+        if (this.fileStats.get(realFile) === sig) continue
+        raw = await handle.readFile({ encoding: 'utf-8' })
       } catch {
         continue
+      } finally {
+        await handle?.close()
       }
-
-      folderSlugs.push(slug)
-      const sig = `${stat.size}:${stat.mtimeMs}`
-      if (this.fileStats.get(realFile) === sig) continue
-
-      const raw = await fs.promises.readFile(realFile, 'utf-8')
       const parsed = parseMadLogContent(slug, raw, today)
       const summary = importMadRecords(this.learningRepo, this.offersRepo, parsed.records, {
         sourceFile: `log/${entry.name}`

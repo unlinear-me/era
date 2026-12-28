@@ -11,7 +11,7 @@ function conceptState(item: LearningItem, reviews: readonly LearningReview[]): s
 }
 
 function escapePipe(text: string): string {
-  return text.replace(/\r?\n/g, ' ').replace(/\|/g, '\\|').trim()
+  return text.replace(/\\/g, '\\\\').replace(/\r?\n/g, ' ').replace(/\|/g, '\\|').trim()
 }
 
 /** Builds the SPEC-005 copy-back text for a single MAD topic. Never leaks other topics or logs. */
