@@ -9,8 +9,7 @@ const RENAME_RETRY_DELAYS_MS = [20, 50, 100, 200, 400]
 const TRANSIENT_RENAME_CODES = new Set(['EPERM', 'EACCES', 'EBUSY'])
 
 /** Replaces the file in one step, so a crash leaves either the old or the new content. */
-async function executeAtomicWriteJson(filePath: string, data: unknown): Promise<void> {
-  const content = JSON.stringify(data, null, 2)
+async function executeAtomicWrite(filePath: string, content: string): Promise<void> {
   const dir = path.dirname(filePath)
   await fs.promises.mkdir(dir, { recursive: true })
   const tempPath = path.join(
@@ -38,11 +37,11 @@ async function executeAtomicWriteJson(filePath: string, data: unknown): Promise<
   }
 }
 
-export async function atomicWriteJson(filePath: string, data: unknown): Promise<void> {
+export async function atomicWriteText(filePath: string, content: string): Promise<void> {
   const previous = fileWriteQueues.get(filePath) || Promise.resolve()
   const current = previous.then(
-    () => executeAtomicWriteJson(filePath, data),
-    () => executeAtomicWriteJson(filePath, data)
+    () => executeAtomicWrite(filePath, content),
+    () => executeAtomicWrite(filePath, content)
   )
   fileWriteQueues.set(filePath, current)
   // Cleanup only: the caller handles a failed write through the promise returned below, so
@@ -52,4 +51,8 @@ export async function atomicWriteJson(filePath: string, data: unknown): Promise<
   }
   current.then(forget, forget)
   return current
+}
+
+export async function atomicWriteJson(filePath: string, data: unknown): Promise<void> {
+  return atomicWriteText(filePath, JSON.stringify(data, null, 2))
 }

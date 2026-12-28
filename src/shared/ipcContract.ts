@@ -60,6 +60,37 @@ import {
   type UpdateDownloadProgress,
   type UpdateState
 } from './types/updater'
+import {
+  type ChangeRecallMarkPayload,
+  type FlagRecallQuestionPayload,
+  type LearningItem,
+  type LearningOffer,
+  type PausedRecallTopic,
+  type PlanLearningOfferPayload,
+  type RecallSessionData,
+  type SaveMissionReportPayload,
+  type SaveRecallNotePayload,
+  type SetRecallTopicPausedPayload,
+  type SkipDoItQuestionPayload,
+  type StillKnownEvidence,
+  type StillKnownSummary,
+  type SubmitRecallPayload
+} from './types/learning'
+import {
+  type ConnectMadPayload,
+  type ConnectMadResult,
+  type DisconnectMadPayload,
+  type ImportMadPastePayload,
+  type ImportMadPasteResult,
+  type MadLinkStatus,
+  type MadPastePreview
+} from './types/madLink'
+import {
+  type ImportStudyResult,
+  type StudyExportPreview,
+  type StudyQuizItem,
+  type StudySummary
+} from './types/study'
 
 export interface IpcInvokeContract<TArgs extends unknown[] = [], TReturn = void> {
   args: TArgs
@@ -195,6 +226,76 @@ export interface IpcInvokeMap {
     HorizonGoal
   >
   [IpcChannels.LinkTaskHorizon]: IpcInvokeContract<[payload: LinkTaskHorizonPayload], Task>
+
+  // Learning, Recall, Offers & What You Still Know
+  [IpcChannels.GetRecallSession]: IpcInvokeContract<[goalId: string], RecallSessionData>
+  [IpcChannels.SubmitRecall]: IpcInvokeContract<
+    [payload: SubmitRecallPayload],
+    { remainingCount: number }
+  >
+  [IpcChannels.ChangeRecallMark]: IpcInvokeContract<
+    [payload: ChangeRecallMarkPayload],
+    { remainingCount: number }
+  >
+  [IpcChannels.FlagRecallQuestion]: IpcInvokeContract<
+    [payload: FlagRecallQuestionPayload],
+    RecallSessionData
+  >
+  [IpcChannels.SkipDoItQuestion]: IpcInvokeContract<
+    [payload: SkipDoItQuestionPayload],
+    RecallSessionData
+  >
+  [IpcChannels.SaveRecallNote]: IpcInvokeContract<[payload: SaveRecallNotePayload], LearningItem>
+  [IpcChannels.SetRecallTopicPaused]: IpcInvokeContract<
+    [payload: SetRecallTopicPausedPayload],
+    { success: boolean }
+  >
+  [IpcChannels.GetPausedRecallTopics]: IpcInvokeContract<[], PausedRecallTopic[]>
+  [IpcChannels.GetLearningOffer]: IpcInvokeContract<[topicId: string], LearningOffer | null>
+  [IpcChannels.PlanLearningOffer]: IpcInvokeContract<[payload: PlanLearningOfferPayload], Task>
+  [IpcChannels.HideLearningOffer]: IpcInvokeContract<[offerId: string], { success: boolean }>
+  [IpcChannels.SaveMissionReport]: IpcInvokeContract<
+    [payload: SaveMissionReportPayload],
+    { success: boolean }
+  >
+  [IpcChannels.GetStillKnown]: IpcInvokeContract<[], StillKnownSummary>
+  [IpcChannels.GetStillKnownEvidence]: IpcInvokeContract<
+    [itemId: string],
+    StillKnownEvidence | null
+  >
+
+  // MAD Link & Paste Import/Copy
+  [IpcChannels.GetMadLinkStatus]: IpcInvokeContract<[], MadLinkStatus>
+  [IpcChannels.ConnectMad]: IpcInvokeContract<[payload: ConnectMadPayload], ConnectMadResult>
+  [IpcChannels.DisconnectMad]: IpcInvokeContract<
+    [payload: DisconnectMadPayload],
+    { success: boolean }
+  >
+  [IpcChannels.PreviewMadPaste]: IpcInvokeContract<[text: string], MadPastePreview>
+  [IpcChannels.ImportMadPaste]: IpcInvokeContract<
+    [payload: ImportMadPastePayload],
+    ImportMadPasteResult
+  >
+  [IpcChannels.GetMadCopyText]: IpcInvokeContract<[topicId: string], string>
+
+  // Delayed Recall Study (SPEC-004)
+  [IpcChannels.ImportStudy]: IpcInvokeContract<[], ImportStudyResult>
+  [IpcChannels.ListStudies]: IpcInvokeContract<[], StudySummary[]>
+  [IpcChannels.GetStudy]: IpcInvokeContract<[studyId: string], StudySummary | null>
+  [IpcChannels.LogStudyTime]: IpcInvokeContract<
+    [payload: { studyId: string; ideaId: string; seconds: number; finishedSession?: boolean }],
+    StudySummary
+  >
+  [IpcChannels.GetStudyQuiz]: IpcInvokeContract<[studyId: string], StudyQuizItem[]>
+  [IpcChannels.SubmitStudyAnswer]: IpcInvokeContract<
+    [payload: { studyId: string; ideaId: string; questionIndex: number; said: string }],
+    StudySummary
+  >
+  [IpcChannels.PreviewStudyExport]: IpcInvokeContract<[studyId: string], StudyExportPreview>
+  [IpcChannels.ExportStudy]: IpcInvokeContract<
+    [studyId: string],
+    { success: boolean; canceled?: boolean; answersPath?: string; keyPath?: string; error?: string }
+  >
 }
 
 /**

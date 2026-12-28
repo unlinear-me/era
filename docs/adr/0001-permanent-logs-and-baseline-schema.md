@@ -13,7 +13,7 @@ Without an explicit decision, future contributors or coding agents might either 
 ## Decision
 
 1. **Permanent logs at the database layer**: Enforce `trg_logs_permanent` (`BEFORE DELETE ON logs`) in `src/main/db/databaseSchema.ts`, raising an `ABORT` error for any deletion regardless of application code path. Only explicit full wipe (`src/main/db/databaseWipe.ts`) inside its own transaction — and the developer seed script for its own seeded rows — may lift the trigger temporarily.
-2. **Single baseline schema (no incremental migrations)**: Maintain one consolidated schema definition (`SCHEMA_VERSION = 1`) in `src/main/db/databaseSchema.ts`. Update tables, indexes, and triggers directly in place instead of maintaining migration scripts or backward-compatibility shims.
+2. **Single baseline schema (no incremental migrations)**: Maintain one consolidated schema definition (`SCHEMA_VERSION = 2`) in `src/main/db/databaseSchema.ts`. Update tables, indexes, and triggers directly in place instead of maintaining migration scripts or backward-compatibility shims.
 3. **Sync-safe log links via trigger-maintained index table**: Keep `logs.goalId` without a foreign key (so logs arriving via sync before their task still retain links), maintain `log_goals` via `AFTER INSERT` / `AFTER UPDATE` triggers (`UNION`, not `OR IGNORE`, because upsert conflict policies override trigger policies), and unlink hard-deleted goals via `trg_logs_unlink_deleted_goal`.
 
 ## Alternatives Considered

@@ -1,7 +1,10 @@
 import {
   type AppSettings,
+  DEFAULT_RECALL_MINUTES_PER_DAY,
   DEFAULT_SESSION_MINUTES,
   MAX_DAILY_TARGET_MINUTES,
+  MAX_RECALL_MINUTES_PER_DAY,
+  MIN_RECALL_MINUTES_PER_DAY,
   THEME_MODES
 } from '@shared/types/settings'
 import { MAX_SESSION_MINUTES } from '@shared/types/session'
@@ -23,6 +26,7 @@ const KNOWN_SETTING_KEYS = new Set<string>([
   'showWidget',
   'customShortcuts',
   'dailyFocusTargetMinutes',
+  'recallMinutesPerDay',
   'hasCompletedOnboarding',
   'autoCheckUpdates',
   'autoDownloadUpdates',
@@ -109,6 +113,11 @@ export function sanitizeSettings(settings: Partial<AppSettings>): Record<string,
     } else if (k === 'dailyFocusTargetMinutes') {
       const num = typeof v === 'number' ? Math.round(v) : NaN
       if (!isNaN(num) && num >= 0) sanitized[k] = Math.min(MAX_DAILY_TARGET_MINUTES, num)
+    } else if (k === 'recallMinutesPerDay') {
+      const num = typeof v === 'number' ? Math.round(v) : NaN
+      sanitized[k] = !isNaN(num)
+        ? Math.min(MAX_RECALL_MINUTES_PER_DAY, Math.max(MIN_RECALL_MINUTES_PER_DAY, num))
+        : DEFAULT_RECALL_MINUTES_PER_DAY
     } else if (k === 'theme') {
       if ((THEME_MODES as readonly unknown[]).includes(v)) sanitized[k] = v
     } else if (k === 'sortOption') {

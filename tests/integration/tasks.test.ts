@@ -601,17 +601,17 @@ describe('the learning link of a task', () => {
       undefined,
       'planned',
       undefined,
-      2
+      'recall'
     )
-    const { learningStage: _, ...withoutStage } = task
+    const { recallTaskKind: _, ...withoutKind } = task
     void _
-    await goalsRepo.updateGoal(TODAY, { ...withoutStage, title: 'Revise: SQL joins (2)' })
-    expect((await goalsRepo.getGoalById(task.id))?.learningStage).toBe(2)
+    await goalsRepo.updateGoal(TODAY, { ...withoutKind, title: 'Recall: SQL joins (2)' })
+    expect((await goalsRepo.getGoalById(task.id))?.recallTaskKind).toBe('recall')
 
     await goalsRepo.updateGoal(TODAY, {
       ...task,
-      learningStage: null as unknown as undefined
+      recallTaskKind: null as unknown as undefined
     })
-    expect((await goalsRepo.getGoalById(task.id))?.learningStage).toBeUndefined()
+    expect((await goalsRepo.getGoalById(task.id))?.recallTaskKind).toBeUndefined()
   })
 })

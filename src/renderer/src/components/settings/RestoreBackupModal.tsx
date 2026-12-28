@@ -14,7 +14,8 @@ export interface RestoreBackupModalProps {
 const LABELS: [keyof BackupRecoveryCounts, string, string][] = [
   ['tasks', 'task', 'tasks'],
   ['logs', 'activity log', 'activity logs'],
-  ['learningTracks', 'learning track', 'learning tracks']
+  ['learningItems', 'learning item', 'learning items'],
+  ['horizonGoals', 'horizon goal', 'horizon goals']
 ]
 
 function formatDate(iso: string): string {

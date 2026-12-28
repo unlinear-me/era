@@ -97,8 +97,8 @@ export class GoalsRepository {
     groupColor?: string,
     sortOrder?: number,
     status?: Task['status'],
-    learningTrackId?: string,
-    learningStage?: 1 | 2 | 3,
+    recallTopicId?: string,
+    recallTaskKind?: Task['recallTaskKind'],
     goalType?: GoalType,
     id?: string,
     horizonGoalId?: string
@@ -112,8 +112,8 @@ export class GoalsRepository {
       groupColor,
       sortOrder,
       status,
-      learningTrackId,
-      learningStage,
+      recallTopicId,
+      recallTaskKind,
       goalType,
       id,
       horizonGoalId

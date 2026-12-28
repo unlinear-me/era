@@ -1,120 +1,262 @@
-import { lifecycleTime, mergedDiffers, reconcileEntries } from '../syncUtils'
-import type { LearningTrack } from '@shared/types/learning'
+import type {
+  LearningItem,
+  LearningOffer,
+  LearningQuestion,
+  LearningReview
+} from '@shared/types/learning'
+import { lifecycleTime, reconcileEntries } from '../syncUtils'
+import { logger } from '../../platform/logger'
 import type { SyncContext } from './SyncContext'
-import { syncArrayEntity } from './syncArrayEntity'
 
-const FILE_NAME = 'learning-tracks.json'
+const LEARNING_FILE = 'learning.json'
+const REVIEW_FILE_RE = /^reviews-(\d{4}-\d{2})\.json$/
 
-interface LearningSyncResult {
-  changed: boolean
-  /** Re-applies track -> goal references; call once the goals themselves are synced. */
-  relink: () => Promise<void>
+interface LearningBundleFile {
+  items: LearningItem[]
+  questions: LearningQuestion[]
+  offers: LearningOffer[]
 }
 
-/** A replica that has not received a goal yet stores no reference to it: keep the known one. */
-function fillGoalReferences(track: LearningTrack, other: LearningTrack | undefined): LearningTrack {
-  if (!other) return track
-  const keep = (
-    date: string,
-    otherDate: string,
-    id?: string,
-    otherId?: string
-  ): string | undefined => id ?? (date === otherDate ? otherId : undefined)
+function stripComputed(item: LearningItem): LearningItem {
   return {
-    ...track,
-    originalGoalId: track.originalGoalId ?? other.originalGoalId,
-    day1GoalId: keep(track.day1Date, other.day1Date, track.day1GoalId, other.day1GoalId),
-    day7GoalId: keep(track.day7Date, other.day7Date, track.day7GoalId, other.day7GoalId),
-    day30GoalId: keep(track.day30Date, other.day30Date, track.day30GoalId, other.day30GoalId)
+    ...item,
+    step: item.startStep,
+    dueDate: item.startDue,
+    missStreak: 0,
+    lastMissDay: undefined,
+    sureMiss: false
   }
 }
 
-const STAGES = ['day1', 'day7', 'day30'] as const
-
-/** An open stage keeps the time of the completion that was taken back. */
-function wasReopened(openCompletedAt?: string, completedAt?: string): boolean {
-  return Boolean(openCompletedAt) && openCompletedAt! >= (completedAt ?? '')
-}
-
-/**
- * A later, unrelated change on one device must not undo a revision completed on another, so a
- * completed stage wins over a pending or scheduled one with the same due date.
- */
-function keepCompletedStages(
-  track: LearningTrack,
-  other: LearningTrack | undefined
-): LearningTrack {
-  if (!other || track.deletedAt || other.deletedAt) return track
-  const result = { ...track }
-  let changed = false
-  for (const day of STAGES) {
-    const open = result[`${day}Status`] === 'pending' || result[`${day}Status`] === 'scheduled'
-    if (
-      open &&
-      other[`${day}Status`] === 'completed' &&
-      !wasReopened(result[`${day}CompletedAt`], other[`${day}CompletedAt`]) &&
-      result[`${day}Date`] === other[`${day}Date`]
-    ) {
-      result[`${day}Status`] = 'completed'
-      result[`${day}CompletedAt`] = other[`${day}CompletedAt`]
-      changed = true
+function mergeByUpdatedAt<T extends { id: string; updatedAt: string }>(
+  local: readonly T[],
+  remote: readonly T[]
+): T[] {
+  const map = new Map<string, T>()
+  for (const entry of [...local, ...remote]) {
+    const prev = map.get(entry.id)
+    if (!prev) {
+      map.set(entry.id, entry)
+      continue
     }
+    const tPrev = Date.parse(prev.updatedAt) || 0
+    const tNext = Date.parse(entry.updatedAt) || 0
+    if (tNext > tPrev) map.set(entry.id, entry)
   }
-  if (!changed) return track
-  const firstOpen = STAGES.findIndex((day) => {
-    const status = result[`${day}Status`]
-    return status !== 'completed' && status !== 'skipped'
-  })
-  result.currentStage = firstOpen < 0 ? 4 : firstOpen + 1
-  if (firstOpen < 0 && result.status === 'active') result.status = 'mastered'
-  // Newer than both inputs, so the combined track replaces them everywhere
-  result.updatedAt = new Date(
-    Math.max(Date.now(), lifecycleTime(track) + 1, lifecycleTime(other) + 1)
-  ).toISOString()
-  return result
-}
-
-/** Also notices a stage that differs between copies saved in the same millisecond. */
-function tracksDiffer(merged: LearningTrack[], original: LearningTrack[]): boolean {
-  if (mergedDiffers(merged, original, lifecycleTime)) return true
-  const byId = new Map(original.map((t) => [t.id, t]))
-  return merged.some((t) =>
-    STAGES.some((day) => t[`${day}Status`] !== byId.get(t.id)?.[`${day}Status`])
-  )
+  return [...map.values()]
 }
 
 /**
- * Syncs learning tracks. Tracks and goals reference each other, so tracks are applied before the
- * goals (letting goals link to them) and linked back to their goals afterwards via relink().
+ * Syncs `learning.json` (items, questions, offers; computed schedule columns stripped).
+ * Questions of deleted items and offers of topics whose items are all deleted are dropped.
  */
-export async function syncLearningTracks(
+export async function syncLearningBundle(
   ctx: SyncContext,
   isDirty: boolean
-): Promise<LearningSyncResult> {
-  const { dataManager } = ctx
-  const { changed, merged } = await syncArrayEntity<LearningTrack>(ctx, isDirty, {
-    fileName: FILE_NAME,
-    label: 'learning tracks',
-    readLocal: () => dataManager.getLearningTracks(),
-    merge: (local, remote) => {
-      const localById = new Map(local.map((t) => [t.id, t]))
-      const remoteById = new Map(remote.map((t) => [t.id, t]))
-      return reconcileEntries(local, remote, lifecycleTime).map((winner) => {
-        const inputs = [remoteById.get(winner.id), localById.get(winner.id)]
-        return inputs.reduce<LearningTrack>(
-          (track, input) => fillGoalReferences(keepCompletedStages(track, input), input),
-          winner
-        )
-      })
-    },
-    differs: tracksDiffer,
-    writeLocal: (entries) => dataManager.setLearningTracks(entries)
-  })
+): Promise<{ changed: boolean; affectedItemIds: string[] }> {
+  const {
+    dataManager,
+    provider,
+    remoteFiles,
+    isIncremental,
+    localManifest,
+    syncId,
+    checkActive,
+    getSignal
+  } = ctx
+  const remoteFile = remoteFiles.find((f) => f.name === LEARNING_FILE)
+  const manifestEntry = localManifest.files[LEARNING_FILE]
+  const remoteUnchanged = Boolean(
+    remoteFile &&
+    manifestEntry &&
+    remoteFile.id === manifestEntry.fileId &&
+    remoteFile.modifiedTime &&
+    remoteFile.modifiedTime === manifestEntry.remoteModifiedTime
+  )
+  if (isIncremental && !isDirty && remoteUnchanged) {
+    return { changed: false, affectedItemIds: [] }
+  }
 
-  return {
-    changed,
-    relink: async () => {
-      if (merged) await dataManager.relinkLearningTracks(merged)
+  let remoteBundle: LearningBundleFile = { items: [], questions: [], offers: [] }
+  let remoteRaw: string | null = null
+  let remoteCorrupt = false
+  if (remoteFile) {
+    checkActive()
+    remoteRaw = await provider.readRemoteFile(LEARNING_FILE, remoteFile.id, syncId, getSignal())
+    if (remoteRaw) {
+      try {
+        const parsed = JSON.parse(remoteRaw) as Partial<LearningBundleFile>
+        remoteBundle = {
+          items: Array.isArray(parsed.items) ? parsed.items : [],
+          questions: Array.isArray(parsed.questions) ? parsed.questions : [],
+          offers: Array.isArray(parsed.offers) ? parsed.offers : []
+        }
+      } catch (err) {
+        remoteCorrupt = true
+        logger.warn('sync:learning', 'Failed to parse remote learning.json:', err)
+      }
     }
   }
+
+  const localItems = dataManager.learningRepo.getAllItemsIncludingDeleted()
+  const localQuestions = dataManager.learningRepo.getAllQuestions()
+  const localOffers = dataManager.learningOffersRepo.getAllIncludingDeleted()
+
+  const mergedItems = reconcileEntries(localItems, remoteBundle.items, lifecycleTime)
+  const liveItemIds = new Set(mergedItems.filter((i) => !i.deletedAt).map((i) => i.id))
+  const liveTopicIds = new Set(mergedItems.filter((i) => !i.deletedAt).map((i) => i.topicId))
+
+  const mergedQuestions = mergeByUpdatedAt(localQuestions, remoteBundle.questions).filter((q) =>
+    liveItemIds.has(q.itemId)
+  )
+  const mergedOffers = reconcileEntries(localOffers, remoteBundle.offers, lifecycleTime).filter(
+    (o) => !o.topicId || liveTopicIds.has(o.topicId) || Boolean(o.deletedAt)
+  )
+
+  const changed =
+    mergedItems.length !== localItems.length ||
+    mergedQuestions.length !== localQuestions.length ||
+    mergedOffers.length !== localOffers.length ||
+    JSON.stringify(mergedItems.map((i) => [i.id, i.updatedAt, i.deletedAt])) !==
+      JSON.stringify(localItems.map((i) => [i.id, i.updatedAt, i.deletedAt])) ||
+    JSON.stringify(mergedQuestions.map((q) => [q.id, q.updatedAt, q.flaggedAt])) !==
+      JSON.stringify(localQuestions.map((q) => [q.id, q.updatedAt, q.flaggedAt])) ||
+    JSON.stringify(mergedOffers.map((o) => [o.id, o.updatedAt, o.deletedAt])) !==
+      JSON.stringify(localOffers.map((o) => [o.id, o.updatedAt, o.deletedAt]))
+
+  dataManager.learningRepo.upsertItems(mergedItems, false)
+  dataManager.learningRepo.upsertQuestions(mergedQuestions, false)
+  dataManager.learningOffersRepo.upsertOffers(mergedOffers, false)
+  dataManager.learningRepo.deleteQuestionsAndReviewsForDeletedItems()
+
+  const payload: LearningBundleFile = {
+    items: mergedItems.map(stripComputed),
+    questions: mergedQuestions,
+    offers: mergedOffers
+  }
+  const serialized = JSON.stringify(payload)
+  const shouldUpload =
+    remoteCorrupt ||
+    (remoteFile
+      ? remoteRaw !== null && serialized !== remoteRaw
+      : payload.items.length > 0 || payload.questions.length > 0 || payload.offers.length > 0)
+  if (shouldUpload) {
+    checkActive()
+    const saved = await provider.writeRemoteFile(LEARNING_FILE, serialized, remoteFile?.id, syncId)
+    localManifest.files[LEARNING_FILE] = {
+      fileId: saved?.fileId ?? remoteFile?.id,
+      remoteModifiedTime: saved?.modifiedTime ?? remoteFile?.modifiedTime
+    }
+  } else if (remoteFile) {
+    localManifest.files[LEARNING_FILE] = {
+      fileId: remoteFile.id,
+      remoteModifiedTime: remoteFile.modifiedTime
+    }
+  }
+
+  return { changed, affectedItemIds: mergedItems.map((i) => i.id) }
+}
+
+/**
+ * Syncs append-only monthly review files (`reviews-YYYY-MM.json`).
+ * Returns the set of item IDs whose reviews changed so the caller recomputes their schedules.
+ */
+export async function syncLearningReviews(
+  ctx: SyncContext,
+  dirtyDatesOrMonths: readonly string[]
+): Promise<{ changed: boolean; affectedItemIds: string[] }> {
+  const dirtyMonths = [...new Set(dirtyDatesOrMonths.map((d) => d.slice(0, 7)))]
+  const {
+    dataManager,
+    provider,
+    remoteFiles,
+    isIncremental,
+    localManifest,
+    syncId,
+    checkActive,
+    getSignal
+  } = ctx
+
+  const remoteByMonth = new Map<string, (typeof remoteFiles)[number]>()
+  for (const f of remoteFiles) {
+    const m = f.name.match(REVIEW_FILE_RE)
+    if (m) remoteByMonth.set(m[1], f)
+  }
+
+  const localMonths = dataManager.learningRepo.getAllReviewMonths()
+  const months = new Set<string>([...dirtyMonths, ...localMonths, ...remoteByMonth.keys()])
+  const changedItemIds = new Set<string>()
+  let changed = false
+
+  const liveItemIds = new Set(dataManager.learningRepo.getAllItems().map((i) => i.id))
+
+  for (const month of [...months].sort()) {
+    const fileName = `reviews-${month}.json`
+    const remoteFile = remoteByMonth.get(month)
+    const isDirty = dirtyMonths.includes(month)
+    const manifestEntry = localManifest.files[fileName]
+    const remoteUnchanged = Boolean(
+      remoteFile &&
+      manifestEntry &&
+      remoteFile.id === manifestEntry.fileId &&
+      remoteFile.modifiedTime &&
+      remoteFile.modifiedTime === manifestEntry.remoteModifiedTime
+    )
+    if (isIncremental && !isDirty && remoteUnchanged) continue
+
+    let remoteReviews: LearningReview[] = []
+    if (remoteFile) {
+      checkActive()
+      const raw = await provider.readRemoteFile(fileName, remoteFile.id, syncId, getSignal())
+      if (raw) {
+        try {
+          const parsed: unknown = JSON.parse(raw)
+          if (Array.isArray(parsed)) remoteReviews = parsed as LearningReview[]
+        } catch (err) {
+          logger.warn('sync:reviews', `Failed to parse remote ${fileName}:`, err)
+        }
+      }
+    }
+
+    const localReviews = dataManager.learningRepo.getReviewsForMonth(month)
+    const mergedMap = new Map<string, LearningReview>()
+    for (const r of [...localReviews, ...remoteReviews]) {
+      if (!liveItemIds.has(r.itemId)) continue
+      if (!mergedMap.has(r.id)) mergedMap.set(r.id, r)
+    }
+    const merged = [...mergedMap.values()].sort(
+      (a, b) => Date.parse(a.at) - Date.parse(b.at) || a.id.localeCompare(b.id)
+    )
+
+    const inserted = dataManager.learningRepo.insertReviews(merged, false)
+    if (inserted > 0) {
+      changed = true
+      for (const r of remoteReviews) {
+        if (liveItemIds.has(r.itemId)) changedItemIds.add(r.itemId)
+      }
+    }
+
+    const remoteIds = new Set(remoteReviews.map((r) => r.id))
+    const needsUpload = isDirty || merged.some((r) => !remoteIds.has(r.id))
+    if (needsUpload && merged.length > 0) {
+      checkActive()
+      const saved = await provider.writeRemoteFile(
+        fileName,
+        JSON.stringify(merged),
+        remoteFile?.id,
+        syncId
+      )
+      localManifest.files[fileName] = {
+        fileId: saved?.fileId ?? remoteFile?.id,
+        remoteModifiedTime: saved?.modifiedTime ?? remoteFile?.modifiedTime
+      }
+    } else if (remoteFile) {
+      localManifest.files[fileName] = {
+        fileId: remoteFile.id,
+        remoteModifiedTime: remoteFile.modifiedTime
+      }
+    }
+  }
+
+  return { changed, affectedItemIds: [...changedItemIds] }
 }

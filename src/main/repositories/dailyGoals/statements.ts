@@ -94,14 +94,14 @@ export function createDailyGoalsStatements(db: Database.Database): DailyGoalsSta
         createdAt,
         completedAt, carriedFromDate, carriedToDate, carriedFromGoalId,
         note, groupTag, groupColor, sortOrder, restoredAt, reopenedAt, updatedAt, deletedAt,
-        learningTrackId, learningStage, horizonGoalId, goalType
+        recallTopicId, recallTaskKind, horizonGoalId, goalType
       )
       VALUES (
         @id, @date, @effectiveDate, @title, @status, @deadline,
         @createdAt,
         @completedAt, @carriedFromDate, @carriedToDate, @carriedFromGoalId,
         @note, @groupTag, @groupColor, @sortOrder, @restoredAt, @reopenedAt, @updatedAt, @deletedAt,
-        @learningTrackId, @learningStage, @horizonGoalId, @goalType
+        @recallTopicId, @recallTaskKind, @horizonGoalId, @goalType
       )
     `),
     // References to rows this database does not have are stored as NULL instead of
@@ -112,14 +112,14 @@ export function createDailyGoalsStatements(db: Database.Database): DailyGoalsSta
         createdAt,
         completedAt, carriedFromDate, carriedToDate, carriedFromGoalId,
         note, groupTag, groupColor, sortOrder, restoredAt, reopenedAt, updatedAt, deletedAt,
-        learningTrackId, learningStage, horizonGoalId, goalType
+        recallTopicId, recallTaskKind, horizonGoalId, goalType
       )
       VALUES (
         @id, @date, @effectiveDate, @title, @status, @deadline,
         @createdAt,
         @completedAt, @carriedFromDate, @carriedToDate, (SELECT id FROM daily_goals WHERE id = @carriedFromGoalId),
         @note, @groupTag, @groupColor, @sortOrder, @restoredAt, @reopenedAt, @updatedAt, @deletedAt,
-        (SELECT id FROM learning_tracks WHERE id = @learningTrackId), @learningStage, (SELECT id FROM horizon_goals WHERE id = @horizonGoalId), @goalType
+        @recallTopicId, @recallTaskKind, (SELECT id FROM horizon_goals WHERE id = @horizonGoalId), @goalType
       )
       ON CONFLICT(id) DO UPDATE SET
         date = excluded.date,
@@ -139,8 +139,8 @@ export function createDailyGoalsStatements(db: Database.Database): DailyGoalsSta
         reopenedAt = excluded.reopenedAt,
         updatedAt = excluded.updatedAt,
         deletedAt = excluded.deletedAt,
-        learningTrackId = excluded.learningTrackId,
-        learningStage = excluded.learningStage,
+        recallTopicId = excluded.recallTopicId,
+        recallTaskKind = excluded.recallTaskKind,
         horizonGoalId = excluded.horizonGoalId,
         goalType = excluded.goalType
     `),
@@ -168,8 +168,8 @@ export function createDailyGoalsStatements(db: Database.Database): DailyGoalsSta
         reopenedAt = @reopenedAt,
         updatedAt = @updatedAt,
         deletedAt = @deletedAt,
-        learningTrackId = @learningTrackId,
-        learningStage = @learningStage,
+        recallTopicId = @recallTopicId,
+        recallTaskKind = @recallTaskKind,
         horizonGoalId = @horizonGoalId,
         goalType = @goalType
       WHERE id = @id
@@ -198,7 +198,7 @@ export function createDailyGoalsStatements(db: Database.Database): DailyGoalsSta
     updateGroupColorAcrossGoals: db.prepare(`
       UPDATE daily_goals
       SET groupColor = ?, updatedAt = ?
-      WHERE groupTag = ? AND deletedAt IS NULL AND learningStage IS NULL
+      WHERE groupTag = ? AND deletedAt IS NULL AND recallTaskKind IS NULL
         AND groupColor IS NOT NULL AND groupColor != ?
       RETURNING date
     `),
@@ -219,7 +219,7 @@ export function createDailyGoalsStatements(db: Database.Database): DailyGoalsSta
         goalType = CASE
           WHEN status = 'done' THEN goalType
           WHEN lower(@newTag) = 'learning' THEN 'learning'
-          WHEN @oldTag = 'learning' AND learningStage IS NULL THEN 'work'
+          WHEN @oldTag = 'learning' AND recallTaskKind IS NULL THEN 'work'
           ELSE goalType
         END
       WHERE groupTag = @oldTag AND deletedAt IS NULL
@@ -227,7 +227,7 @@ export function createDailyGoalsStatements(db: Database.Database): DailyGoalsSta
     ungroupOpenGoals: db.prepare(`
       UPDATE daily_goals
       SET groupTag = NULL, groupColor = NULL, updatedAt = ?,
-        goalType = CASE WHEN ? = 'learning' AND learningStage IS NULL THEN 'work' ELSE goalType END
+        goalType = CASE WHEN ? = 'learning' AND recallTaskKind IS NULL THEN 'work' ELSE goalType END
       WHERE groupTag = ? AND status != 'done' AND deletedAt IS NULL
       RETURNING date
     `),
@@ -316,8 +316,8 @@ export function goalParams(goal: Task): Record<string, unknown> {
     deletedAt: goal.deletedAt && goal.deletedAt.trim() !== '' ? goal.deletedAt : null,
     restoredAt: goal.restoredAt ?? null,
     reopenedAt: goal.reopenedAt ?? null,
-    learningTrackId: goal.learningTrackId ?? null,
-    learningStage: goal.learningStage ?? null,
+    recallTopicId: goal.recallTopicId ?? null,
+    recallTaskKind: goal.recallTaskKind ?? null,
     horizonGoalId: goal.horizonGoalId ?? null,
     goalType:
       goal.groupTag?.trim().toLowerCase() === 'learning' || goal.goalType === 'learning'

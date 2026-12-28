@@ -6,7 +6,12 @@ import type { PurgedRecord } from '../repositories/types'
 import { type LogEntry } from '@shared/types/log'
 import { type AppSettings } from '@shared/types/settings'
 import { type Task } from '@shared/types/task'
-import { type LearningTrack } from '@shared/types/learning'
+import {
+  type LearningItem,
+  type LearningOffer,
+  type LearningQuestion,
+  type LearningReview
+} from '@shared/types/learning'
 import { type HorizonGoal } from '@shared/types/horizonGoal'
 import { type SyncDirtyTargets } from '@shared/types/sync'
 import {
@@ -36,9 +41,11 @@ import { SettingsRepository, DEFAULT_SETTINGS } from '../repositories/SettingsRe
 import { LogsRepository } from '../repositories/LogsRepository'
 import { GoalsRepository } from '../repositories/GoalsRepository'
 import { LearningRepository } from '../repositories/LearningRepository'
+import { LearningOffersRepository } from '../repositories/LearningOffersRepository'
 import { HorizonGoalsRepository } from '../repositories/HorizonGoalsRepository'
 import { AnalyticsService } from '../services/AnalyticsService'
 import { LearningService } from '../services/LearningService'
+import { StudyService } from '../services/StudyService'
 
 const MAINTENANCE_INTERVAL_MS = 60 * 60 * 1000
 
@@ -57,7 +64,9 @@ export class DataManager {
   public goalsRepo!: GoalsRepository
   public analyticsService!: AnalyticsService
   public learningRepo!: LearningRepository
+  public learningOffersRepo!: LearningOffersRepository
   public learningService!: LearningService
+  public studyService!: StudyService
   public horizonGoalsRepo!: HorizonGoalsRepository
 
   private readonly dirty = new DirtyTracker()
@@ -188,9 +197,20 @@ export class DataManager {
     )
 
     this.learningRepo = new LearningRepository(this.db, {
-      markDirtyLearning: () => this.dirty.mark({ syncLearning: true })
+      markDirtyLearning: () => this.dirty.mark({ syncLearning: true }),
+      markDirtyReviewMonth: (month) => this.dirty.mark({ reviewDates: [month] })
     })
-    this.learningService = new LearningService(this.db, this.learningRepo, this.goalsRepo)
+    this.learningOffersRepo = new LearningOffersRepository(this.db, () => {
+      this.dirty.mark({ syncLearning: true })
+    })
+    this.learningService = new LearningService(
+      this.db,
+      this.learningRepo,
+      this.learningOffersRepo,
+      this.goalsRepo,
+      this.settingsRepo
+    )
+    this.studyService = new StudyService(this.db, this.settingsRepo)
 
     this.horizonGoalsRepo = new HorizonGoalsRepository(this.db, {
       markDirtyHorizonGoals: () => this.dirty.mark({ syncHorizonGoals: true }),
@@ -250,7 +270,12 @@ export class DataManager {
     return exportAllData({
       db: this.db,
       mapGoalRow: (r) => this.goalsRepo.mapGoalRow(r),
-      getLearningTracks: () => this.learningRepo.getTracks(),
+      getLearningData: () => ({
+        items: this.learningRepo.getAllItemsIncludingDeleted(),
+        questions: this.learningRepo.getAllQuestions(),
+        reviews: this.learningRepo.getAllReviews(),
+        offers: this.learningOffersRepo.getAllIncludingDeleted()
+      }),
       getGroupColors: () => this.getGroupColors(),
       getSettings: () => this.getSettings()
     })
@@ -375,20 +400,35 @@ export class DataManager {
     this.goalsRepo.daily.relinkCarriedGoals(goals)
   }
 
-  public async getLearningTracks(): Promise<LearningTrack[]> {
-    return this.learningRepo.getAllTracksIncludingDeleted()
+  public getLearningForSync(): {
+    items: LearningItem[]
+    questions: LearningQuestion[]
+    offers: LearningOffer[]
+  } {
+    return {
+      items: this.learningRepo.getAllItemsIncludingDeleted(),
+      questions: this.learningRepo.getAllQuestions(),
+      offers: this.learningOffersRepo.getAllIncludingDeleted()
+    }
   }
 
-  public async setLearningTracks(tracks: LearningTrack[]): Promise<void> {
-    this.learningRepo.upsertTracks(tracks)
+  public applyLearningFromSync(data: {
+    items: LearningItem[]
+    questions: LearningQuestion[]
+    offers: LearningOffer[]
+  }): void {
+    this.learningRepo.upsertItems(data.items, false)
+    this.learningRepo.upsertQuestions(data.questions, false)
+    this.learningOffersRepo.upsertOffers(data.offers, false)
+    this.learningRepo.deleteQuestionsAndReviewsForDeletedItems()
+  }
+
+  public getReviewsForMonth(month: string): LearningReview[] {
+    return this.learningRepo.getReviewsForMonth(month)
   }
 
   public async removeDuplicateRevisions(): Promise<string[]> {
     return this.learningService.removeDuplicateRevisions()
-  }
-
-  public async relinkLearningTracks(tracks: LearningTrack[]): Promise<void> {
-    this.learningRepo.relinkTracks(tracks)
   }
 
   public async getHorizonGoalsForSync(): Promise<HorizonGoal[]> {

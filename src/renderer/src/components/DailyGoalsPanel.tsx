@@ -44,12 +44,6 @@ interface DailyGoalsPanelProps {
 const EMPTY_GOALS: Task[] = []
 const EMPTY_MINUTES: Record<string, number> = {}
 
-const STAGES: Record<number, { label: string; hint: string }> = {
-  1: { label: 'Day 1 revise', hint: 'Spaced revision: 1st day (urgent recall)' },
-  2: { label: 'Day 7 revise', hint: 'Spaced revision: 7th day (reinforcement)' },
-  3: { label: 'Day 30 revise', hint: 'Spaced revision: 30th day (mastery)' }
-}
-
 interface TaskRowProps {
   goal: Task
   loggedMinutes?: number
@@ -66,9 +60,10 @@ function TaskRow({
   onEdit
 }: TaskRowProps): React.JSX.Element {
   const isDone = goal.status === 'done'
-  const stage = goal.learningStage
-  const theme = stage
-    ? getLearningStageTheme(stage)
+  const theme = goal.recallTaskKind
+    ? getLearningStageTheme(
+        goal.recallTaskKind === 'fix' ? 1 : goal.recallTaskKind === 'recall' ? 2 : 3
+      )
     : goal.groupTag
       ? getGroupTheme(goal.groupColor || getPreferredGroupColor(goal.groupTag))
       : null
@@ -113,11 +108,29 @@ function TaskRow({
             {theme && (
               <span
                 className="inline-flex min-w-0 items-center gap-1.5"
-                title={stage ? STAGES[stage]?.hint : undefined}
+                title={
+                  goal.recallTaskKind
+                    ? goal.recallTaskKind === 'fix'
+                      ? 'Fix with MAD'
+                      : goal.recallTaskKind === 'recall'
+                        ? 'Active recall check'
+                        : goal.recallTaskKind === 'lesson'
+                          ? 'Next lesson'
+                          : 'Practice mission'
+                    : undefined
+                }
               >
                 <span className={cn('h-2 w-2 shrink-0 rounded-full', theme.dotClass)} />
                 <span className="max-w-40 truncate">
-                  {stage ? STAGES[stage]?.label : goal.groupTag}
+                  {goal.recallTaskKind
+                    ? goal.recallTaskKind === 'fix'
+                      ? 'Fix with MAD'
+                      : goal.recallTaskKind === 'recall'
+                        ? 'Recall'
+                        : goal.recallTaskKind === 'lesson'
+                          ? 'Lesson'
+                          : 'Mission'
+                    : goal.groupTag}
                 </span>
               </span>
             )}

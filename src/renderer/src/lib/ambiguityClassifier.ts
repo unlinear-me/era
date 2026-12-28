@@ -164,6 +164,11 @@ const PR_ISSUE_REGEX = /\b(#\d+|pr\s*#?\d+|issue\s*#?\d+)\b/i
 // A letter of another script than Latin, such as Cyrillic, Greek, Devanagari or Han
 const NON_LATIN_LETTER_REGEX = /(?!\p{Script=Latin})\p{L}/u
 
+/** Recall, fix, lesson, and mission tasks are managed by era/MAD and skip the vagueness dialog. */
+export function needsAmbiguityCheck(task: { recallTaskKind?: string }): boolean {
+  return !task.recallTaskKind
+}
+
 /**
  * Evaluates whether a task title is concrete enough for a focus block or too vague.
  */

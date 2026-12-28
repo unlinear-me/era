@@ -3,7 +3,13 @@ import type Database from 'better-sqlite3'
 import type { DataManager } from '../db/dataManager'
 import { parseJsonList } from '../repositories/LogsRepository'
 import type { BackupRecoveryCounts, SyncTarget } from '@shared/types/sync'
-import type { LearningTrack } from '@shared/types/learning'
+import { assertCompatibleSchemaVersion } from '../db/databaseSchema'
+import type {
+  LearningItem,
+  LearningOffer,
+  LearningQuestion,
+  LearningReview
+} from '@shared/types/learning'
 import type { HorizonGoal } from '@shared/types/horizonGoal'
 import type { LogEntry } from '@shared/types/log'
 import type { Task } from '@shared/types/task'
@@ -12,10 +18,13 @@ import { OUTLIVE_DELETION_MS } from '../sync/syncUtils'
 type Row = { id: string; updatedAt?: string; deletedAt?: string | null }
 type LogRow = LogEntry & { date: string }
 
-type TableName = 'learning_tracks' | 'horizon_goals' | 'daily_goals'
+type TableName = 'learning_items' | 'learning_offers' | 'horizon_goals' | 'daily_goals'
 
 interface RecoveryPlan {
-  learning_tracks: LearningTrack[]
+  learning_items: LearningItem[]
+  learning_questions: LearningQuestion[]
+  learning_reviews: LearningReview[]
+  learning_offers: LearningOffer[]
   horizon_goals: HorizonGoal[]
   daily_goals: Task[]
   logs: LogRow[]
@@ -41,6 +50,7 @@ function planRecovery(
   now: number,
   includeNewer = false
 ): RecoveryPlan {
+  assertCompatibleSchemaVersion(snapshot)
   const purged = new Map(
     (
       db.prepare('SELECT id, purgedAt FROM purged_records').all() as {
@@ -138,14 +148,43 @@ function planRecovery(
     color: string
   }[]
 
+  const learningItems = missing<LearningItem>('learning_items').map((item) => ({
+    ...item,
+    sureMiss: Boolean(item.sureMiss),
+    originalGoalId: ref(item.originalGoalId)
+  }))
+  const learningOffers = missing<LearningOffer>('learning_offers').map((offer) => ({
+    ...offer,
+    goalId: ref(offer.goalId)
+  }))
+  const missingQuestions = (): LearningQuestion[] => {
+    const getLocal = db.prepare('SELECT updatedAt FROM learning_questions WHERE id = ?')
+    const rows = snapshot.prepare('SELECT * FROM learning_questions').all() as LearningQuestion[]
+    return rows.flatMap((row) => {
+      const local = getLocal.get(row.id) as { updatedAt: string | null } | undefined
+      if (!local) return [row]
+      const isNewer = Date.parse(row.updatedAt ?? '') > (Date.parse(local.updatedAt ?? '') || 0)
+      return includeNewer && isNewer ? [row] : []
+    })
+  }
+  const missingReviews = (): LearningReview[] => {
+    const getLocal = db.prepare('SELECT 1 FROM learning_reviews WHERE id = ?')
+    const rows = snapshot.prepare('SELECT * FROM learning_reviews').all() as Array<
+      Omit<LearningReview, 'sure'> & { sure: number | null }
+    >
+    return rows
+      .filter((row) => !getLocal.get(row.id))
+      .map((row) => ({
+        ...row,
+        sure: row.sure === null ? undefined : row.sure === 1
+      }))
+  }
+
   return {
-    learning_tracks: missing<LearningTrack>('learning_tracks').map((t) => ({
-      ...t,
-      originalGoalId: ref(t.originalGoalId),
-      day1GoalId: ref(t.day1GoalId),
-      day7GoalId: ref(t.day7GoalId),
-      day30GoalId: ref(t.day30GoalId)
-    })),
+    learning_items: learningItems,
+    learning_questions: missingQuestions(),
+    learning_reviews: missingReviews(),
+    learning_offers: learningOffers,
     horizon_goals: horizonGoals,
     daily_goals: [...dailyGoals, ...carriedOriginals],
     // Rows come as stored: the task lists are JSON text, and their ids follow recovered tasks too
@@ -169,7 +208,7 @@ function countPlan(plan: RecoveryPlan): BackupRecoveryCounts {
   return {
     tasks: plan.daily_goals.filter((g) => !g.deletedAt).length,
     logs: plan.logs.length,
-    learningTracks: plan.learning_tracks.length,
+    learningItems: plan.learning_items.length,
     horizonGoals: plan.horizon_goals.filter((g) => !g.deletedAt).length
   }
 }
@@ -196,16 +235,31 @@ export function recoverMissing(
   const plan = planRecovery(db, snapshot, Date.now(), options.includeNewer)
   const now = new Date().toISOString()
   const logDates = new Set(plan.logs.map((l) => l.date))
+  const reviewMonths = new Set(plan.learning_reviews.map((r) => r.day.slice(0, 7)))
+  const affectedItemIds = new Set([
+    ...plan.learning_items.map((i) => i.id),
+    ...plan.learning_reviews.map((r) => r.itemId)
+  ])
 
   db.transaction(() => {
-    const { goalsRepo, horizonGoalsRepo, learningRepo, logsRepo, settingsRepo } = dataManager
-    // Horizon goals and tracks before daily goals so foreign keys resolve on upsert
+    const {
+      goalsRepo,
+      horizonGoalsRepo,
+      learningRepo,
+      learningOffersRepo,
+      logsRepo,
+      settingsRepo
+    } = dataManager
+    // Horizon goals before daily goals so foreign keys resolve on upsert
     horizonGoalsRepo.upsertGoals(plan.horizon_goals)
     horizonGoalsRepo.relinkReferences(plan.horizon_goals)
-    learningRepo.upsertTracks(plan.learning_tracks)
+    learningRepo.upsertItems(plan.learning_items)
+    learningRepo.upsertQuestions(plan.learning_questions)
+    learningRepo.insertReviews(plan.learning_reviews)
+    learningOffersRepo.upsertOffers(plan.learning_offers)
+    learningRepo.recomputeItems(affectedItemIds)
     plan.daily_goals.forEach((g) => goalsRepo.upsertGoal(g))
     goalsRepo.daily.relinkCarriedGoals(plan.daily_goals)
-    learningRepo.relinkTracks(plan.learning_tracks)
     plan.logs.forEach((l) => logsRepo.upsertLog(l, l.date))
 
     const relink = db.prepare(
@@ -218,11 +272,16 @@ export function recoverMissing(
     plan.groupColors.forEach((c) => settingsRepo.setGroupColor(c.tag, c.color))
   })()
 
+  const hasLearningChange =
+    plan.learning_items.length > 0 ||
+    plan.learning_questions.length > 0 ||
+    plan.learning_offers.length > 0
   const target: SyncTarget = {
     logDates: [...logDates],
     goalDates: [...new Set(plan.daily_goals.map((g) => g.date))],
+    reviewDates: [...reviewMonths],
     syncHorizonGoals: plan.horizon_goals.length > 0,
-    syncLearning: plan.learning_tracks.length > 0,
+    syncLearning: hasLearningChange,
     syncSettings: plan.groupColors.length > 0
   }
   dataManager.markDirty(target)

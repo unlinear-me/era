@@ -7,6 +7,9 @@ export const THEME_STORAGE_KEY = 'era-theme'
 export const DEFAULT_SESSION_MINUTES = 45
 export const DEFAULT_DAILY_FOCUS_TARGET_MINUTES = 480
 export const MAX_DAILY_TARGET_MINUTES = 24 * 60
+export const DEFAULT_RECALL_MINUTES_PER_DAY = 15
+export const MIN_RECALL_MINUTES_PER_DAY = 5
+export const MAX_RECALL_MINUTES_PER_DAY = 60
 
 export type CloudSyncProvider = 'none' | 'google-drive'
 
@@ -14,6 +17,7 @@ export type AppSettings = {
   theme?: ThemeMode
   sessionDurationMinutes: number
   dailyFocusTargetMinutes?: number
+  recallMinutesPerDay?: number
   openAtLogin: boolean
   showWidget?: boolean
   customShortcuts?: Record<string, string>

@@ -1,4 +1,4 @@
-import type { LearningStage } from './learning'
+import type { RecallTaskKind } from './learning'
 
 export const SORT_OPTIONS = [
   'manual',
@@ -64,8 +64,8 @@ export type Task = {
   restoredAt?: string
   /** When a completed task was last reopened, so sync does not restore the completion. */
   reopenedAt?: string
-  learningTrackId?: string
-  learningStage?: LearningStage
+  recallTopicId?: string
+  recallTaskKind?: RecallTaskKind
   /** Optional link to a higher-horizon goal (`week`, `month`, `year`, `decade`, `life`). */
   horizonGoalId?: string
   /** Derived when the board is read, never stored. */
@@ -86,8 +86,8 @@ export type AddGoalPayload = {
   groupColor?: string
   sortOrder?: number
   goalType?: GoalType
-  learningTrackId?: string
-  learningStage?: LearningStage
+  recallTopicId?: string
+  recallTaskKind?: RecallTaskKind
   horizonGoalId?: string
 }
 

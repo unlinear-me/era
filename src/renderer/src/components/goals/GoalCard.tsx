@@ -79,9 +79,9 @@ const GoalCardInner: React.FC<GoalCardProps> = ({ goal, col }) => {
   const isOverdue = !isCarriedToToday && isDeadlineOverdue(goal.deadline, goal.status === 'done')
   const postponed = postponedLabel(goal, todayDateStr)
   const isOverduePlanned = isOverdue && (col === 'planned' || goal.status === 'planned')
-  const learningStage = goal.learningStage
-  const theme = learningStage
-    ? getLearningStageTheme(learningStage)
+  const recallKind = goal.recallTaskKind
+  const theme = recallKind
+    ? getLearningStageTheme(recallKind === 'fix' ? 1 : recallKind === 'recall' ? 2 : 3)
     : goal.groupTag
       ? getGroupTheme(goal.groupColor || getPreferredGroupColor(goal.groupTag))
       : null
@@ -307,48 +307,46 @@ const GoalCardInner: React.FC<GoalCardProps> = ({ goal, col }) => {
 
           {/* Tags & Metadata Badges */}
           <div className="mt-1.5 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[12px] empty:hidden">
-            {/* Learning Spaced Repetition Revision Badge */}
-            {learningStage && theme && (
+            {/* Recall / Fix / Lesson / Mission badge */}
+            {recallKind && theme && (
               <span
-                className={cn(
-                  'inline-flex items-center gap-1.5 font-medium',
-                  'text-muted-foreground'
-                )}
-                title={`Spaced Revision: ${
-                  learningStage === 1
-                    ? '1st Day (Urgent Decay Window)'
-                    : learningStage === 2
-                      ? '7th Day (Intermediate Stabilization)'
-                      : '30th Day (Long-Term Mastery)'
-                }`}
+                className="inline-flex items-center gap-1.5 font-medium text-muted-foreground"
+                title={
+                  recallKind === 'fix'
+                    ? 'Fix with MAD'
+                    : recallKind === 'lesson'
+                      ? 'Next lesson from MAD'
+                      : recallKind === 'mission'
+                        ? 'Real-world mission'
+                        : 'Recall practice'
+                }
               >
                 <span className={cn('h-1.5 w-1.5 rounded-full shrink-0', theme.dotClass)} />
                 <span>
-                  {learningStage === 1
-                    ? 'Day 1 revise'
-                    : learningStage === 2
-                      ? 'Day 7 revise'
-                      : 'Day 30 revise'}
-                </span>
-                <span className="font-mono text-[12px] opacity-80 tracking-tighter ml-0.5 font-bold">
-                  {learningStage === 1 ? '●○○' : learningStage === 2 ? '●●○' : '●●●'}
+                  {recallKind === 'fix'
+                    ? 'Fix'
+                    : recallKind === 'lesson'
+                      ? 'Lesson'
+                      : recallKind === 'mission'
+                        ? 'Mission'
+                        : 'Recall'}
                 </span>
               </span>
             )}
 
-            {/* Initial #learning track badge before first revision */}
-            {!learningStage &&
+            {/* Initial learning task badge before first recall */}
+            {!recallKind &&
               (goal.goalType === 'learning' || goal.groupTag?.toLowerCase() === 'learning') && (
                 <span
                   className="inline-flex items-center gap-1.5 text-muted-foreground"
-                  title="Learning track: Complete this session to schedule Day 1, Day 7, and Day 30 revisions"
+                  title="Learning task: Complete this session to schedule recall practice"
                 >
-                  <span>Revise on day 1, 7 and 30</span>
+                  <span>Scheduled for recall</span>
                 </span>
               )}
 
             {/* Group Tag badge (only shown in flat list view, hidden when grouped since group header already shows tag name) */}
-            {!groupByTag && !learningStage && goal.groupTag && theme && (
+            {!groupByTag && !recallKind && goal.groupTag && theme && (
               <span
                 className={cn('inline-flex items-center gap-1.5', 'text-muted-foreground')}
                 title={`Group: ${goal.groupTag}`}

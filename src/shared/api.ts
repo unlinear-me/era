@@ -29,6 +29,37 @@ import {
   type UpdateDownloadProgress,
   type InstallUpdateOptions
 } from './types/updater'
+import {
+  type ChangeRecallMarkPayload,
+  type FlagRecallQuestionPayload,
+  type LearningItem,
+  type LearningOffer,
+  type PausedRecallTopic,
+  type PlanLearningOfferPayload,
+  type RecallSessionData,
+  type SaveMissionReportPayload,
+  type SaveRecallNotePayload,
+  type SetRecallTopicPausedPayload,
+  type SkipDoItQuestionPayload,
+  type StillKnownEvidence,
+  type StillKnownSummary,
+  type SubmitRecallPayload
+} from './types/learning'
+import {
+  type ConnectMadPayload,
+  type ConnectMadResult,
+  type DisconnectMadPayload,
+  type ImportMadPastePayload,
+  type ImportMadPasteResult,
+  type MadLinkStatus,
+  type MadPastePreview
+} from './types/madLink'
+import {
+  type ImportStudyResult,
+  type StudyExportPreview,
+  type StudyQuizItem,
+  type StudySummary
+} from './types/study'
 
 export interface EraAPI {
   // --- Logs & Day Review ---
@@ -191,5 +222,61 @@ export interface EraAPI {
     carry: (goalId: string, toPeriodKey: string) => Promise<HorizonGoal>
     reopen: (goalId: string, status?: Exclude<HorizonGoalStatus, 'done'>) => Promise<HorizonGoal>
     linkTask: (taskId: string, horizonGoalId: string | null) => Promise<Task>
+  }
+
+  // --- Learning, Recall, Offers & What You Still Know ---
+  learning: {
+    getRecallSession: (goalId: string) => Promise<RecallSessionData>
+    submitRecall: (payload: SubmitRecallPayload) => Promise<{ remainingCount: number }>
+    changeRecallMark: (payload: ChangeRecallMarkPayload) => Promise<{ remainingCount: number }>
+    flagRecallQuestion: (payload: FlagRecallQuestionPayload) => Promise<RecallSessionData>
+    skipDoItQuestion: (payload: SkipDoItQuestionPayload) => Promise<RecallSessionData>
+    saveRecallNote: (payload: SaveRecallNotePayload) => Promise<LearningItem>
+    setTopicPaused: (payload: SetRecallTopicPausedPayload) => Promise<{ success: boolean }>
+    getPausedTopics: () => Promise<PausedRecallTopic[]>
+    getOffer: (topicId: string) => Promise<LearningOffer | null>
+    planOffer: (payload: PlanLearningOfferPayload) => Promise<Task>
+    hideOffer: (offerId: string) => Promise<{ success: boolean }>
+    saveMissionReport: (payload: SaveMissionReportPayload) => Promise<{ success: boolean }>
+    getStillKnown: () => Promise<StillKnownSummary>
+    getStillKnownEvidence: (itemId: string) => Promise<StillKnownEvidence | null>
+  }
+
+  // --- MAD Link & Paste Import/Copy ---
+  madLink: {
+    getStatus: () => Promise<MadLinkStatus>
+    connect: (payload: ConnectMadPayload) => Promise<ConnectMadResult>
+    disconnect: (payload: DisconnectMadPayload) => Promise<{ success: boolean }>
+    previewPaste: (text: string) => Promise<MadPastePreview>
+    importPaste: (payload: ImportMadPastePayload) => Promise<ImportMadPasteResult>
+    getCopyText: (topicId: string) => Promise<string>
+  }
+
+  // --- Delayed Recall Study (SPEC-004) ---
+  study: {
+    importStudy: () => Promise<ImportStudyResult>
+    list: () => Promise<StudySummary[]>
+    get: (studyId: string) => Promise<StudySummary | null>
+    logTime: (payload: {
+      studyId: string
+      ideaId: string
+      seconds: number
+      finishedSession?: boolean
+    }) => Promise<StudySummary>
+    getQuiz: (studyId: string) => Promise<StudyQuizItem[]>
+    submitAnswer: (payload: {
+      studyId: string
+      ideaId: string
+      questionIndex: number
+      said: string
+    }) => Promise<StudySummary>
+    previewExport: (studyId: string) => Promise<StudyExportPreview>
+    exportStudy: (studyId: string) => Promise<{
+      success: boolean
+      canceled?: boolean
+      answersPath?: string
+      keyPath?: string
+      error?: string
+    }>
   }
 }

@@ -1,6 +1,32 @@
 import type Database from 'better-sqlite3'
 
-export const SCHEMA_VERSION = 1
+export const SCHEMA_VERSION = 2
+
+export class UnsupportedSchemaVersionError extends Error {
+  constructor(foundVersion: number) {
+    super(
+      `This database was made by an older development version (schema v${foundVersion}, expected v${SCHEMA_VERSION}). Delete the local database file and Drive data to start fresh.`
+    )
+    this.name = 'UnsupportedSchemaVersionError'
+  }
+}
+
+/** Rejects existing databases created under an older baseline schema version without modifying them. */
+export function assertCompatibleSchemaVersion(db: Database.Database): void {
+  const version = Number(db.pragma('user_version', { simple: true }) ?? 0)
+  if (version >= SCHEMA_VERSION) return
+  if (version > 0) {
+    throw new UnsupportedSchemaVersionError(version)
+  }
+  const existing = db
+    .prepare(
+      "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' LIMIT 1"
+    )
+    .get()
+  if (existing) {
+    throw new UnsupportedSchemaVersionError(0)
+  }
+}
 
 /**
  * Refuses every DELETE on logs. Only deleting all data lifts it, within its own transaction, and
@@ -21,40 +47,98 @@ export const CREATE_LOGS_PERMANENT_TRIGGER = `
  * Single consolidated baseline schema without incremental migration overhead.
  */
 export function initDatabaseSchema(db: Database.Database): void {
+  assertCompatibleSchemaVersion(db)
   db.exec(`
     CREATE TABLE IF NOT EXISTS sync_state (
       key TEXT PRIMARY KEY NOT NULL,
       value TEXT
     );
 
-    CREATE TABLE IF NOT EXISTS learning_tracks (
+    CREATE TABLE IF NOT EXISTS learning_items (
       id TEXT PRIMARY KEY NOT NULL,
-      title TEXT NOT NULL DEFAULT '',
-      originalGoalId TEXT REFERENCES daily_goals(id) ON DELETE SET NULL,
-      originDate TEXT NOT NULL DEFAULT '',
-      currentStage INTEGER NOT NULL DEFAULT 1,
-      status TEXT NOT NULL DEFAULT 'active' CHECK(status IN ('active', 'mastered', 'paused', 'deleted')),
-      day1Date TEXT NOT NULL DEFAULT '',
-      day1Status TEXT NOT NULL DEFAULT 'pending' CHECK(day1Status IN ('pending', 'scheduled', 'completed', 'skipped')),
-      day1GoalId TEXT REFERENCES daily_goals(id) ON DELETE SET NULL,
-      day1CompletedAt TEXT,
-      day7Date TEXT NOT NULL DEFAULT '',
-      day7Status TEXT NOT NULL DEFAULT 'pending' CHECK(day7Status IN ('pending', 'scheduled', 'completed', 'skipped')),
-      day7GoalId TEXT REFERENCES daily_goals(id) ON DELETE SET NULL,
-      day7CompletedAt TEXT,
-      day30Date TEXT NOT NULL DEFAULT '',
-      day30Status TEXT NOT NULL DEFAULT 'pending' CHECK(day30Status IN ('pending', 'scheduled', 'completed', 'skipped')),
-      day30GoalId TEXT REFERENCES daily_goals(id) ON DELETE SET NULL,
-      day30CompletedAt TEXT,
+      source TEXT NOT NULL CHECK(source IN ('era', 'mad')),
+      topicId TEXT NOT NULL,
+      topicTitle TEXT NOT NULL,
+      conceptRef TEXT,
+      title TEXT NOT NULL,
+      originalGoalId TEXT,
       note TEXT,
-      createdAt TEXT NOT NULL DEFAULT '',
-      updatedAt TEXT,
+      startAt TEXT NOT NULL,
+      startStep INTEGER NOT NULL DEFAULT 1 CHECK(startStep BETWEEN 1 AND 5),
+      startDue TEXT NOT NULL,
+      status TEXT NOT NULL DEFAULT 'active' CHECK(status IN ('active', 'paused')),
+      step INTEGER NOT NULL,
+      dueDate TEXT NOT NULL,
+      missStreak INTEGER NOT NULL DEFAULT 0,
+      lastMissDay TEXT,
+      sureMiss INTEGER NOT NULL DEFAULT 0,
+      createdAt TEXT NOT NULL,
+      updatedAt TEXT NOT NULL,
       deletedAt TEXT
     );
+    CREATE INDEX IF NOT EXISTS idx_learning_items_due
+      ON learning_items(status, dueDate) WHERE deletedAt IS NULL;
+    CREATE INDEX IF NOT EXISTS idx_learning_items_topic ON learning_items(topicId);
 
-    CREATE INDEX IF NOT EXISTS idx_learning_tracks_dates ON learning_tracks(day1Date, day7Date, day30Date);
-    CREATE INDEX IF NOT EXISTS idx_learning_tracks_status ON learning_tracks(status, deletedAt);
-    CREATE INDEX IF NOT EXISTS idx_learning_tracks_originGoalId ON learning_tracks(originalGoalId);
+    CREATE TABLE IF NOT EXISTS learning_questions (
+      id TEXT PRIMARY KEY NOT NULL,
+      itemId TEXT NOT NULL,
+      question TEXT NOT NULL,
+      answerKey TEXT NOT NULL,
+      why TEXT,
+      mode TEXT NOT NULL DEFAULT 'type' CHECK(mode IN ('type', 'do')),
+      seconds INTEGER,
+      flaggedAt TEXT,
+      createdAt TEXT NOT NULL,
+      updatedAt TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS idx_learning_questions_item ON learning_questions(itemId);
+
+    CREATE TABLE IF NOT EXISTS learning_reviews (
+      id TEXT PRIMARY KEY NOT NULL,
+      itemId TEXT NOT NULL,
+      questionId TEXT,
+      question TEXT,
+      answerKey TEXT,
+      at TEXT NOT NULL,
+      day TEXT NOT NULL,
+      kind TEXT NOT NULL CHECK(kind IN ('direct', 'retry', 'implied', 'taught', 'regrade')),
+      result TEXT CHECK(result IN ('pass', 'miss')),
+      regradeOf TEXT,
+      said TEXT,
+      hints INTEGER,
+      sure INTEGER CHECK(sure IN (0, 1)),
+      mode TEXT NOT NULL DEFAULT 'type' CHECK(mode IN ('type', 'do')),
+      seconds REAL,
+      source TEXT NOT NULL CHECK(source IN ('era', 'mad'))
+    );
+    CREATE INDEX IF NOT EXISTS idx_learning_reviews_item ON learning_reviews(itemId, at);
+    CREATE INDEX IF NOT EXISTS idx_learning_reviews_day ON learning_reviews(day);
+
+    CREATE TABLE IF NOT EXISTS learning_offers (
+      id TEXT PRIMARY KEY NOT NULL,
+      topicId TEXT NOT NULL,
+      kind TEXT NOT NULL CHECK(kind IN ('lesson', 'mission')),
+      title TEXT NOT NULL,
+      task TEXT,
+      ask TEXT,
+      minutes INTEGER,
+      goalId TEXT,
+      hiddenOn TEXT,
+      report TEXT,
+      doneAt TEXT,
+      createdAt TEXT NOT NULL,
+      updatedAt TEXT NOT NULL,
+      deletedAt TEXT
+    );
+    CREATE INDEX IF NOT EXISTS idx_learning_offers_topic ON learning_offers(topicId, kind);
+
+    CREATE TABLE IF NOT EXISTS studies (
+      id TEXT PRIMARY KEY NOT NULL,
+      data TEXT NOT NULL,
+      createdAt TEXT NOT NULL,
+      updatedAt TEXT NOT NULL
+    );
 
     CREATE TABLE IF NOT EXISTS horizon_goals (
       id TEXT PRIMARY KEY NOT NULL,
@@ -109,8 +193,8 @@ export function initDatabaseSchema(db: Database.Database): void {
       groupColor TEXT,
       sortOrder REAL,
       goalType TEXT DEFAULT 'work' CHECK(goalType IN ('work', 'learning') OR goalType IS NULL),
-      learningTrackId TEXT REFERENCES learning_tracks(id) ON DELETE SET NULL,
-      learningStage INTEGER CHECK(learningStage IN (1, 2, 3)),
+      recallTopicId TEXT,
+      recallTaskKind TEXT CHECK(recallTaskKind IN ('recall', 'fix', 'lesson', 'mission')),
       horizonGoalId TEXT REFERENCES horizon_goals(id) ON DELETE SET NULL,
       restoredAt TEXT,
       reopenedAt TEXT,
@@ -132,7 +216,7 @@ export function initDatabaseSchema(db: Database.Database): void {
     CREATE INDEX IF NOT EXISTS idx_daily_goals_carriedFromGoalId ON daily_goals(carriedFromGoalId);
     CREATE INDEX IF NOT EXISTS idx_daily_goals_active_board ON daily_goals(date, sortOrder, createdAt) WHERE deletedAt IS NULL AND status IN ('planned', 'in_progress');
     CREATE INDEX IF NOT EXISTS idx_daily_goals_done_board ON daily_goals(date, completedAt) WHERE deletedAt IS NULL AND status = 'done';
-    CREATE INDEX IF NOT EXISTS idx_daily_goals_learningTrackId ON daily_goals(learningTrackId);
+    CREATE INDEX IF NOT EXISTS idx_daily_goals_recallTopicId ON daily_goals(recallTopicId);
     CREATE INDEX IF NOT EXISTS idx_daily_goals_horizonGoalId ON daily_goals(horizonGoalId) WHERE deletedAt IS NULL;
 
     CREATE TABLE IF NOT EXISTS logs (

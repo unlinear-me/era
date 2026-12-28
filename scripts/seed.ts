@@ -11,7 +11,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { parseArgs } from 'node:util'
 import { initDatabaseSchema, LOGS_PERMANENT_TRIGGER } from '../src/main/db/databaseSchema'
-import { LearningRevisionStatus, LearningTrack } from '@shared/types/learning'
+import { type LearningItem } from '@shared/types/learning'
 import { LogEntry } from '@shared/types/log'
 import { Task } from '@shared/types/task'
 import { localDateStr, parseLocalDate, shiftDate } from '@shared/date'
@@ -125,7 +125,7 @@ const SESSION_NOTES = [
 
 const goals: Task[] = []
 const logs: LogEntry[] = []
-const tracks: LearningTrack[] = []
+const learningItems: LearningItem[] = []
 
 function addGoal(id: string, date: string, title: string, extra: Partial<Task> = {}): Task {
   const goal: Task = {
@@ -356,79 +356,53 @@ function seedLearning(): void {
     addLog(start, minutes, { goal })
     return goal.completedAt
   }
-  // Completed stages get a finished revision task; due ones stay pending for the app to schedule
+  // Seed active & overdue recall items directly in learning_items
   const add = (
     id: string,
     title: string,
     originOffset: number,
-    completed: 0 | 1 | 2 | 3,
-    extra: Partial<LearningTrack> = {}
+    step: 1 | 2 | 3 | 4 | 5,
+    extra: Partial<LearningItem> = {}
   ): void => {
-    const trackId = `seed-track-${id}`
+    const itemId = `seed-item-${id}`
     const originDate = day(originOffset)
-    const learning = { goalType: 'learning', groupTag: 'learning', status: 'done' } as const
     const origin = addGoal(`learn-${id}`, originDate, title, {
-      ...learning,
+      goalType: 'learning',
+      groupTag: 'learning',
+      status: 'done',
       groupColor: 'learning-red'
     })
     const createdAt = study(originDate, 60, origin)
-
-    const dates = [1, 7, 30].map((n) => shiftDate(originDate, n))
-    const colors = ['learning-red', 'learning-yellow', 'learning-green']
-    const stages = dates.map(
-      (date, i): { status: LearningRevisionStatus; goalId?: string; completedAt?: string } => {
-        if (i >= completed) return { status: 'pending' }
-        const goal = addGoal(`learn-${id}-${i + 1}`, date, `Revise: ${title}`, {
-          ...learning,
-          groupColor: colors[i],
-          learningTrackId: trackId,
-          learningStage: (i + 1) as 1 | 2 | 3
-        })
-        const completedAt = study(date, 30, goal)
-        return { status: 'completed', goalId: goal.id, completedAt }
-      }
-    )
-
-    tracks.push({
-      id: trackId,
+    const waits = [1, 4, 14, 45, 180] as const
+    const dueDate = shiftDate(originDate, waits[step - 1])
+    learningItems.push({
+      id: itemId,
+      source: 'era',
+      topicId: itemId,
+      topicTitle: title,
       title,
       originalGoalId: origin.id,
-      originDate,
-      currentStage: completed + 1,
-      status: completed === 3 ? 'mastered' : 'active',
-      day1Date: dates[0],
-      day1Status: stages[0].status,
-      day1GoalId: stages[0].goalId,
-      day1CompletedAt: stages[0].completedAt,
-      day7Date: dates[1],
-      day7Status: stages[1].status,
-      day7GoalId: stages[1].goalId,
-      day7CompletedAt: stages[1].completedAt,
-      day30Date: dates[2],
-      day30Status: stages[2].status,
-      day30GoalId: stages[2].goalId,
-      day30CompletedAt: stages[2].completedAt,
+      note: extra.note ?? `Key takeaways for ${title}`,
+      startAt: createdAt,
+      startStep: 1,
+      startDue: shiftDate(originDate, 1),
+      status: extra.status ?? 'active',
+      step,
+      dueDate,
+      missStreak: 0,
+      sureMiss: false,
       createdAt,
+      updatedAt: createdAt,
       ...extra
     })
   }
-  add('day1-due', 'TypeScript generics', -1, 0)
-  add('day1-overdue', 'HTTP caching', -4, 0)
-  add('day7-upcoming', 'Docker networking', -3, 1)
-  add('day7-soon', 'OAuth 2.0 flows', -5, 1)
-  add('day7-due', 'Database indexing', -7, 1)
-  add('day7-overdue', 'Event-driven architecture', -9, 1)
-  add('day30-upcoming', 'CSS grid', -15, 2)
-  add('day30-later', 'GraphQL schema design', -20, 2)
-  add('day30-soon', 'Load testing', -27, 2)
-  add('day30-due', 'Demand forecasting basics', -30, 2, { note: 'Needed for the forecast model' })
-  add('mastered', 'Git internals', -45, 3)
-  add('mastered-sql', 'SQL transactions', -60, 3)
-  add('mastered-a11y', 'Accessible forms', -75, 3)
-  add('mastered-react', 'React rendering', -95, 3)
-  add('mastered-rest', 'REST API design', -120, 3)
-  add('mastered-ci', 'CI pipelines', -150, 3)
-  add('paused', 'Kubernetes operators', -10, 1, { status: 'paused' })
+  add('day1-due', 'TypeScript generics', -1, 1)
+  add('day1-overdue', 'HTTP caching', -4, 1)
+  add('step2-upcoming', 'Docker networking', -2, 2)
+  add('step2-due', 'Database indexing', -4, 2)
+  add('step3-due', 'Demand forecasting basics', -14, 3, { note: 'Needed for the forecast model' })
+  add('step4-later', 'SQL transactions', -20, 4)
+  add('paused', 'Kubernetes operators', -10, 2, { status: 'paused' })
 }
 
 function insert(db: Database.Database, table: string, rows: object[]): void {
@@ -451,14 +425,14 @@ function clearSeed(db: Database.Database): number {
         SELECT 'goal', id FROM daily_goals
           WHERE id LIKE 'seed-%'
         UNION
-        SELECT 'track', id FROM learning_tracks WHERE id LIKE 'seed-%'
+        SELECT 'item', id FROM learning_items WHERE id LIKE 'seed-%'
         UNION
         SELECT 'goal', g.id FROM daily_goals g JOIN related r
           ON (r.kind = 'goal' AND g.carriedFromGoalId = r.id)
-          OR (r.kind = 'track' AND g.learningTrackId = r.id)
+          OR (r.kind = 'item' AND g.recallTopicId = r.id)
         UNION
-        SELECT 'track', t.id FROM learning_tracks t JOIN related r
-          ON r.kind = 'goal' AND t.originalGoalId = r.id
+        SELECT 'item', i.id FROM learning_items i JOIN related r
+          ON r.kind = 'goal' AND i.originalGoalId = r.id
       )
       SELECT kind, id FROM related
   `)
@@ -477,7 +451,9 @@ function clearSeed(db: Database.Database): number {
     `DELETE FROM log_goals WHERE logId IN (${seededLogs})`,
     `DELETE FROM logs WHERE id IN (${seededLogs})`,
     "DELETE FROM daily_goals WHERE id IN (SELECT id FROM seeded WHERE kind = 'goal')",
-    "DELETE FROM learning_tracks WHERE id IN (SELECT id FROM seeded WHERE kind = 'track')",
+    "DELETE FROM learning_reviews WHERE itemId IN (SELECT id FROM seeded WHERE kind = 'item')",
+    "DELETE FROM learning_questions WHERE itemId IN (SELECT id FROM seeded WHERE kind = 'item')",
+    "DELETE FROM learning_items WHERE id IN (SELECT id FROM seeded WHERE kind = 'item')",
     "DELETE FROM purged_records WHERE id LIKE 'seed-%'"
   ]) {
     changes += db.prepare(sql).run().changes
@@ -500,24 +476,20 @@ function writeSeed(db: Database.Database): void {
   seedLearning()
 
   const stamp = { updatedAt: nowIso }
-  // Tasks and tracks reference each other, so tasks are linked once both exist
   insert(
     db,
     'daily_goals',
     goals.map((g) => ({
       ...g,
       ...stamp,
-      learningTrackId: undefined,
       effectiveDate: g.completedAt ? localDateStr(new Date(g.completedAt)) : g.date
     }))
   )
   insert(
     db,
-    'learning_tracks',
-    tracks.map((t) => ({ ...t, ...stamp }))
+    'learning_items',
+    learningItems.map((i) => ({ ...i, sureMiss: i.sureMiss ? 1 : 0, ...stamp }))
   )
-  const link = db.prepare('UPDATE daily_goals SET learningTrackId = ? WHERE id = ?')
-  for (const g of goals) if (g.learningTrackId) link.run(g.learningTrackId, g.id)
   insert(
     db,
     'logs',
@@ -588,7 +560,7 @@ function main(): void {
     console.log(`Removed ${removed} previously seeded records.`)
     if (!args.clear) {
       console.log(
-        `Seeded ${goals.length} tasks, ${logs.length} logs and ${tracks.length} learning tracks.`
+        `Seeded ${goals.length} tasks, ${logs.length} logs and ${learningItems.length} learning items.`
       )
     }
     console.log('If era is open, quit it from the tray and start it again.')

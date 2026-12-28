@@ -1,6 +1,7 @@
 export interface SyncDirtyTargets {
   logDates: string[]
   goalDates: string[]
+  reviewDates: string[]
   syncSettings: boolean
   syncPurged: boolean
   syncLearning: boolean
@@ -42,7 +43,7 @@ export interface DriveBackupInfo {
 export interface BackupRecoveryCounts {
   tasks: number
   logs: number
-  learningTracks: number
+  learningItems: number
   horizonGoals: number
 }
 

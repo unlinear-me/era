@@ -9,6 +9,8 @@ import { CloudSyncSection } from './settings/CloudSyncSection'
 import { UpdateSettingsSection } from './settings/UpdateSettingsSection'
 import { DiagnosticsSection } from './settings/DiagnosticsSection'
 import { DeleteDataSection } from './settings/DeleteDataSection'
+import { MadLinkSection } from '../features/mad-link/MadLinkSection'
+import { StudySection } from '../features/study/StudySection'
 import { useSettingsForm } from './settings/useSettingsForm'
 import { useDriveSettings } from './settings/useDriveSettings'
 import { LazyModal } from './LazyModal'
@@ -34,6 +36,7 @@ interface SettingsPanelProps {
 const SETTINGS_SECTIONS = [
   { id: 'settings-general', label: 'General' },
   { id: 'settings-focus', label: 'Focus' },
+  { id: 'settings-learning', label: 'Learning' },
   { id: 'settings-desktop', label: 'Desktop' },
   { id: 'settings-sync', label: 'Sync and backup' },
   { id: 'settings-updates', label: 'Updates' },
@@ -74,6 +77,8 @@ export function SettingsPanel({
     setInterval,
     dailyFocusTarget,
     setDailyFocusTarget,
+    recallMinutesPerDay,
+    setRecallMinutesPerDay,
     openAtLogin,
     setOpenAtLogin,
     showWidget,
@@ -195,6 +200,14 @@ export function SettingsPanel({
             setShowWidget={setShowWidget}
             onOpenShortcuts={onOpenShortcuts}
           />
+          <SettingsGroup id="settings-learning" title="Learning & MAD">
+            <MadLinkSection
+              recallMinutesPerDay={recallMinutesPerDay}
+              onRecallMinutesChange={setRecallMinutesPerDay}
+              onChanged={onSyncComplete}
+            />
+            <StudySection />
+          </SettingsGroup>
           <SettingsGroup id="settings-sync" title="Sync and backup">
             <CloudSyncSection
               driveStatus={driveStatus}

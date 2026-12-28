@@ -51,7 +51,11 @@ describe('moving between groups', () => {
   })
 
   it('a scheduled revision stays a learning task in any group', () => {
-    const revision = makeTask({ groupTag: 'learning', goalType: 'learning', learningStage: 1 })
+    const revision = makeTask({
+      groupTag: 'learning',
+      goalType: 'learning',
+      recallTaskKind: 'recall'
+    })
     expect(assignGroup(revision, 'work', 'red').goalType).toBe('learning')
   })
 })

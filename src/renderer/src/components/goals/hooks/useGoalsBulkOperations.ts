@@ -2,7 +2,7 @@ import { useCallback } from 'react'
 import { type Task, DEFAULT_SORT_ORDER } from '@shared/types/task'
 import { localDateStr } from '@shared/date'
 import { assignGroup } from '@/lib/taskEdit'
-import { evaluateAmbiguity } from '@/lib/ambiguityClassifier'
+import { evaluateAmbiguity, needsAmbiguityCheck } from '@/lib/ambiguityClassifier'
 import { getPreferredGroupColor, saveGroupColor, type GroupColorId } from '@/lib/groupTheme'
 import { calculateFractionalSortOrders, rebalanceGoals } from '../fractionalIndex'
 import type { ColumnId, GoalsPanelProps } from '../types'
@@ -93,7 +93,10 @@ export function useGoalsBulkOperations({
 
       if (newStatus === 'in_progress') {
         const firstVague = selectedGoals.find(
-          (g) => g.status !== 'in_progress' && evaluateAmbiguity(g.title).isVague
+          (g) =>
+            g.status !== 'in_progress' &&
+            needsAmbiguityCheck(g) &&
+            evaluateAmbiguity(g.title).isVague
         )
         if (firstVague && onOpenAmbiguityGate) {
           const evalResult = evaluateAmbiguity(firstVague.title)

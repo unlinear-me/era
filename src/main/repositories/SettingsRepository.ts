@@ -16,6 +16,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   theme: 'system',
   showWidget: true,
   dailyFocusTargetMinutes: 480,
+  recallMinutesPerDay: 15,
   hasCompletedOnboarding: false,
   groupColors: {},
   collapsedColumns: {

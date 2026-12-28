@@ -30,6 +30,11 @@ const HorizonsTab = lazy(() =>
     default: m.HorizonsTab
   }))
 )
+const StillKnownTab = lazy(() =>
+  import('./features/still-known/StillKnownTab').then((m) => ({
+    default: m.StillKnownTab
+  }))
+)
 const ReviewTab = lazy(() =>
   import('./components/ReviewTab').then((m) => ({ default: m.ReviewTab }))
 )
@@ -337,6 +342,18 @@ function App(): React.JSX.Element {
                     navigationTarget={horizonNavTarget}
                     onNavigationHandled={() => setHorizonNavTarget(null)}
                   />
+                </Suspense>
+              </ErrorBoundary>
+            )}
+          </TabsContent>
+          <TabsContent
+            value="still-known"
+            className="h-full mt-0 data-[state=inactive]:hidden outline-none"
+          >
+            {visitedTabs.has('still-known') && (
+              <ErrorBoundary fallbackTitle="Still known panel encountered an error">
+                <Suspense fallback={null}>
+                  <StillKnownTab />
                 </Suspense>
               </ErrorBoundary>
             )}

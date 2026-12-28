@@ -9,6 +9,7 @@ const NAV_ITEMS: { value: string; label: string; icon: IconName }[] = [
   { value: 'today', label: 'Today', icon: 'today' },
   { value: 'goals', label: 'Planner', icon: 'planner' },
   { value: 'horizons', label: 'Horizons', icon: 'horizons' },
+  { value: 'still-known', label: 'Still known', icon: 'learning' },
   { value: 'review', label: 'Review', icon: 'review' },
   { value: 'settings', label: 'Settings', icon: 'settings' }
 ]

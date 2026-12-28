@@ -1,441 +1,654 @@
 import type Database from 'better-sqlite3'
-import { randomUUID } from 'crypto'
-import {
-  type LearningTrack,
-  type LearningTrackStatus,
-  type LearningRevisionStatus,
-  type LearningStage
+import type {
+  LearningItem,
+  LearningItemStatus,
+  LearningQuestion,
+  LearningQuestionMode,
+  LearningReview,
+  LearningReviewKind,
+  LearningReviewResult,
+  LearningSource,
+  PausedRecallTopic
 } from '@shared/types/learning'
-import { localDateStr, shiftDate } from '@shared/date'
+import { replayRecallSchedule, type RecallStep } from '@shared/recallSchedule'
+import { shiftDate } from '@shared/date'
 import { OUTLIVE_DELETION_MS } from '../sync/syncUtils'
-
-/**
- * Skips the scheduled stages whose task is about to be deleted for good, so the track can go on.
- * Must run before the delete: the stage's reference to the task is cleared with the row, and a
- * stage without one can just as well be waiting for its task to arrive from another device.
- * Returns how many stages were skipped.
- */
-export function skipStagesOfPurgedGoals(db: Database.Database, goalIds: string[]): number {
-  if (goalIds.length === 0) return 0
-  const ids = JSON.stringify(goalIds)
-  const now = new Date().toISOString()
-  let changes = 0
-  for (const [n, stage] of [1, 2, 3].entries()) {
-    const day = (['day1', 'day7', 'day30'] as const)[n]
-    changes += db
-      .prepare(
-        `UPDATE learning_tracks SET ${day}Status = 'skipped', currentStage = ${stage + 1},
-           status = '${stage === 3 ? 'paused' : 'active'}', updatedAt = ?
-         WHERE deletedAt IS NULL AND status = 'active' AND ${day}Status = 'scheduled'
-           AND ${day}GoalId IN (SELECT value FROM json_each(?))
-           AND NOT EXISTS (SELECT 1 FROM daily_goals g
-             WHERE g.learningTrackId = learning_tracks.id AND g.learningStage = ${stage}
-               AND g.deletedAt IS NULL AND g.id NOT IN (SELECT value FROM json_each(?)))`
-      )
-      .run(now, ids, ids).changes
-  }
-  return changes
-}
 
 interface LearningDirtyCallbacks {
   markDirtyLearning?: () => void
+  markDirtyReviewMonth?: (month: string) => void
 }
 
-interface LearningTrackRow {
+interface LearningItemRow {
   id: string
+  source: string
+  topicId: string
+  topicTitle: string
+  conceptRef: string | null
   title: string
   originalGoalId: string | null
-  originDate: string
-  currentStage: number
+  note: string | null
+  startAt: string
+  startStep: number
+  startDue: string
   status: string
-  day1Date: string
-  day1Status: string
-  day1GoalId: string | null
-  day1CompletedAt: string | null
-  day7Date: string
-  day7Status: string
-  day7GoalId: string | null
-  day7CompletedAt: string | null
-  day30Date: string
-  day30Status: string
-  day30GoalId: string | null
-  day30CompletedAt: string | null
-  note?: string | null
+  step: number
+  dueDate: string
+  missStreak: number
+  lastMissDay: string | null
+  sureMiss: number
   createdAt: string
-  updatedAt: string | null
+  updatedAt: string
   deletedAt: string | null
 }
 
-export class LearningRepository {
-  private db: Database.Database
-  private callbacks?: LearningDirtyCallbacks
+interface LearningQuestionRow {
+  id: string
+  itemId: string
+  question: string
+  answerKey: string
+  why: string | null
+  mode: string
+  seconds: number | null
+  flaggedAt: string | null
+  createdAt: string
+  updatedAt: string
+}
 
-  private stmts: {
+interface LearningReviewRow {
+  id: string
+  itemId: string
+  questionId: string | null
+  question: string | null
+  answerKey: string | null
+  at: string
+  day: string
+  kind: string
+  result: string | null
+  regradeOf: string | null
+  said: string | null
+  hints: number | null
+  sure: number | null
+  mode: string
+  seconds: number | null
+  source: string
+}
+
+function mapItemRow(r: LearningItemRow): LearningItem {
+  return {
+    id: r.id,
+    source: r.source as LearningSource,
+    topicId: r.topicId,
+    topicTitle: r.topicTitle,
+    conceptRef: r.conceptRef ?? undefined,
+    title: r.title,
+    originalGoalId: r.originalGoalId ?? undefined,
+    note: r.note ?? undefined,
+    startAt: r.startAt,
+    startStep: r.startStep as RecallStep,
+    startDue: r.startDue,
+    status: r.status as LearningItemStatus,
+    step: r.step as RecallStep,
+    dueDate: r.dueDate,
+    missStreak: r.missStreak,
+    lastMissDay: r.lastMissDay ?? undefined,
+    sureMiss: r.sureMiss === 1,
+    createdAt: r.createdAt,
+    updatedAt: r.updatedAt,
+    deletedAt: r.deletedAt ?? undefined
+  }
+}
+
+function mapQuestionRow(r: LearningQuestionRow): LearningQuestion {
+  return {
+    id: r.id,
+    itemId: r.itemId,
+    question: r.question,
+    answerKey: r.answerKey,
+    why: r.why ?? undefined,
+    mode: r.mode as LearningQuestionMode,
+    seconds: r.seconds ?? undefined,
+    flaggedAt: r.flaggedAt ?? undefined,
+    createdAt: r.createdAt,
+    updatedAt: r.updatedAt
+  }
+}
+
+function mapReviewRow(r: LearningReviewRow): LearningReview {
+  return {
+    id: r.id,
+    itemId: r.itemId,
+    questionId: r.questionId ?? undefined,
+    question: r.question ?? undefined,
+    answerKey: r.answerKey ?? undefined,
+    at: r.at,
+    day: r.day,
+    kind: r.kind as LearningReviewKind,
+    result: (r.result as LearningReviewResult) ?? undefined,
+    regradeOf: r.regradeOf ?? undefined,
+    said: r.said ?? undefined,
+    hints: r.hints ?? undefined,
+    sure: r.sure === null ? undefined : r.sure === 1,
+    mode: r.mode as LearningQuestionMode,
+    seconds: r.seconds ?? undefined,
+    source: r.source as LearningSource
+  }
+}
+
+export class LearningRepository {
+  private readonly db: Database.Database
+  private readonly callbacks?: LearningDirtyCallbacks
+
+  private readonly stmts: {
     getDeletedAt: Database.Statement
-    upsertTrack: Database.Statement
-    relinkTrack: Database.Statement
-    getAllTracksIncludingDeleted: Database.Statement
-    getTrackById: Database.Statement
-    getTrackByOriginalGoalId: Database.Statement
-    getActiveTracks: Database.Statement
-    getMasteredTracks: Database.Statement
-    getAllTracks: Database.Statement
-    deleteTrack: Database.Statement
-    getPendingRevisions: Database.Statement
-    updateStageScheduled: (stage: LearningStage) => Database.Statement
-    updateStageCompleted: (stage: LearningStage) => Database.Statement
+    upsertItem: Database.Statement
+    upsertQuestion: Database.Statement
+    insertReviewIgnore: Database.Statement
+    getItemById: Database.Statement
+    getItemByIdIncludingDeleted: Database.Statement
+    getItemByOriginalGoalId: Database.Statement
+    getAllItems: Database.Statement
+    getAllItemsIncludingDeleted: Database.Statement
+    getActiveItemsByTopic: Database.Statement
+    getItemsByTopicIncludingDeleted: Database.Statement
+    getDueItems: Database.Statement
+    getPausedTopics: Database.Statement
+    updateItemComputed: Database.Statement
+    getReviewsForItem: Database.Statement
+    getAllReviews: Database.Statement
+    getReviewsForMonth: Database.Statement
+    getAllReviewMonths: Database.Statement
+    getReviewById: Database.Statement
+    getQuestionsForItem: Database.Statement
+    getAllQuestions: Database.Statement
+    getQuestionById: Database.Statement
+    flagQuestion: Database.Statement
+    updateTopicStatus: Database.Statement
+    deleteReviewsForItems: Database.Statement
+    deleteQuestionsForItems: Database.Statement
   }
 
   constructor(db: Database.Database, callbacks?: LearningDirtyCallbacks) {
     this.db = db
     this.callbacks = callbacks
-
     this.stmts = {
-      getDeletedAt: this.db.prepare(
-        'SELECT deletedAt FROM learning_tracks WHERE id = ? AND deletedAt IS NOT NULL'
+      getDeletedAt: db.prepare(
+        'SELECT deletedAt FROM learning_items WHERE id = ? AND deletedAt IS NOT NULL'
       ),
-      // Goal references that do not exist locally (yet) are stored as NULL.
-      upsertTrack: this.db.prepare(`
-        INSERT INTO learning_tracks (id, title, originalGoalId, originDate, currentStage, status, day1Date, day1Status, day1GoalId, day1CompletedAt, day7Date, day7Status, day7GoalId, day7CompletedAt, day30Date, day30Status, day30GoalId, day30CompletedAt, note, createdAt, updatedAt, deletedAt)
-        VALUES (
-          @id,
-          @title,
-          (SELECT id FROM daily_goals WHERE id = @originalGoalId),
-          @originDate,
-          @currentStage,
-          @status,
-          @day1Date,
-          @day1Status,
-          (SELECT id FROM daily_goals WHERE id = @day1GoalId),
-          @day1CompletedAt,
-          @day7Date,
-          @day7Status,
-          (SELECT id FROM daily_goals WHERE id = @day7GoalId),
-          @day7CompletedAt,
-          @day30Date,
-          @day30Status,
-          (SELECT id FROM daily_goals WHERE id = @day30GoalId),
-          @day30CompletedAt,
-          @note,
-          @createdAt,
-          @updatedAt,
-          @deletedAt
+      upsertItem: db.prepare(`
+        INSERT INTO learning_items (
+          id, source, topicId, topicTitle, conceptRef, title, originalGoalId, note,
+          startAt, startStep, startDue, status,
+          step, dueDate, missStreak, lastMissDay, sureMiss,
+          createdAt, updatedAt, deletedAt
+        ) VALUES (
+          @id, @source, @topicId, @topicTitle, @conceptRef, @title, @originalGoalId, @note,
+          @startAt, @startStep, @startDue, @status,
+          @step, @dueDate, @missStreak, @lastMissDay, @sureMiss,
+          @createdAt, @updatedAt, @deletedAt
         )
         ON CONFLICT(id) DO UPDATE SET
+          source = excluded.source,
+          topicId = excluded.topicId,
+          topicTitle = excluded.topicTitle,
+          conceptRef = excluded.conceptRef,
           title = excluded.title,
           originalGoalId = excluded.originalGoalId,
-          originDate = excluded.originDate,
-          currentStage = excluded.currentStage,
-          status = excluded.status,
-          day1Date = excluded.day1Date,
-          day1Status = excluded.day1Status,
-          day1GoalId = excluded.day1GoalId,
-          day1CompletedAt = excluded.day1CompletedAt,
-          day7Date = excluded.day7Date,
-          day7Status = excluded.day7Status,
-          day7GoalId = excluded.day7GoalId,
-          day7CompletedAt = excluded.day7CompletedAt,
-          day30Date = excluded.day30Date,
-          day30Status = excluded.day30Status,
-          day30GoalId = excluded.day30GoalId,
-          day30CompletedAt = excluded.day30CompletedAt,
           note = excluded.note,
+          startAt = excluded.startAt,
+          startStep = excluded.startStep,
+          startDue = excluded.startDue,
+          status = excluded.status,
+          step = excluded.step,
+          dueDate = excluded.dueDate,
+          missStreak = excluded.missStreak,
+          lastMissDay = excluded.lastMissDay,
+          sureMiss = excluded.sureMiss,
           createdAt = excluded.createdAt,
           updatedAt = excluded.updatedAt,
           deletedAt = excluded.deletedAt
       `),
-      relinkTrack: this.db.prepare(`
-        UPDATE learning_tracks SET
-          originalGoalId = COALESCE(originalGoalId, (SELECT id FROM daily_goals WHERE id = @originalGoalId)),
-          day1GoalId = COALESCE(day1GoalId, (SELECT id FROM daily_goals WHERE id = @day1GoalId AND @day1Date = learning_tracks.day1Date)),
-          day7GoalId = COALESCE(day7GoalId, (SELECT id FROM daily_goals WHERE id = @day7GoalId AND @day7Date = learning_tracks.day7Date)),
-          day30GoalId = COALESCE(day30GoalId, (SELECT id FROM daily_goals WHERE id = @day30GoalId AND @day30Date = learning_tracks.day30Date))
+      upsertQuestion: db.prepare(`
+        INSERT INTO learning_questions (
+          id, itemId, question, answerKey, why, mode, seconds, flaggedAt, createdAt, updatedAt
+        ) VALUES (
+          @id, @itemId, @question, @answerKey, @why, @mode, @seconds, @flaggedAt, @createdAt, @updatedAt
+        )
+        ON CONFLICT(id) DO UPDATE SET
+          question = excluded.question,
+          answerKey = excluded.answerKey,
+          why = excluded.why,
+          mode = excluded.mode,
+          seconds = excluded.seconds,
+          flaggedAt = COALESCE(excluded.flaggedAt, learning_questions.flaggedAt),
+          updatedAt = excluded.updatedAt
+      `),
+      insertReviewIgnore: db.prepare(`
+        INSERT OR IGNORE INTO learning_reviews (
+          id, itemId, questionId, question, answerKey, at, day, kind, result,
+          regradeOf, said, hints, sure, mode, seconds, source
+        ) VALUES (
+          @id, @itemId, @questionId, @question, @answerKey, @at, @day, @kind, @result,
+          @regradeOf, @said, @hints, @sure, @mode, @seconds, @source
+        )
+      `),
+      getItemById: db.prepare('SELECT * FROM learning_items WHERE id = ? AND deletedAt IS NULL'),
+      getItemByIdIncludingDeleted: db.prepare('SELECT * FROM learning_items WHERE id = ?'),
+      getItemByOriginalGoalId: db.prepare(
+        'SELECT * FROM learning_items WHERE originalGoalId = ? AND deletedAt IS NULL LIMIT 1'
+      ),
+      getAllItems: db.prepare(
+        'SELECT * FROM learning_items WHERE deletedAt IS NULL ORDER BY dueDate ASC, step ASC, createdAt ASC'
+      ),
+      getAllItemsIncludingDeleted: db.prepare(
+        'SELECT * FROM learning_items ORDER BY createdAt ASC'
+      ),
+      getActiveItemsByTopic: db.prepare(
+        "SELECT * FROM learning_items WHERE topicId = ? AND status = 'active' AND deletedAt IS NULL ORDER BY dueDate ASC, step ASC, id ASC"
+      ),
+      getItemsByTopicIncludingDeleted: db.prepare(
+        'SELECT * FROM learning_items WHERE topicId = ? ORDER BY id ASC'
+      ),
+      getDueItems: db.prepare(
+        "SELECT * FROM learning_items WHERE status = 'active' AND deletedAt IS NULL AND dueDate <= ? ORDER BY dueDate ASC, step ASC, id ASC"
+      ),
+      getPausedTopics: db.prepare(
+        "SELECT DISTINCT topicId, topicTitle, source FROM learning_items WHERE status = 'paused' AND deletedAt IS NULL ORDER BY topicTitle ASC"
+      ),
+      updateItemComputed: db.prepare(`
+        UPDATE learning_items
+        SET step = @step, dueDate = @dueDate, missStreak = @missStreak, lastMissDay = @lastMissDay, sureMiss = @sureMiss
         WHERE id = @id
       `),
-      getAllTracksIncludingDeleted: this.db.prepare(`
-        SELECT * FROM learning_tracks ORDER BY originDate DESC
-      `),
-      getTrackById: this.db.prepare(`
-        SELECT * FROM learning_tracks WHERE id = ? AND deletedAt IS NULL
-      `),
-      getTrackByOriginalGoalId: this.db.prepare(`
-        SELECT * FROM learning_tracks WHERE originalGoalId = ? AND deletedAt IS NULL LIMIT 1
-      `),
-      getActiveTracks: this.db.prepare(`
-        SELECT * FROM learning_tracks WHERE status = 'active' AND deletedAt IS NULL ORDER BY originDate DESC
-      `),
-      getMasteredTracks: this.db.prepare(`
-        SELECT * FROM learning_tracks WHERE status = 'mastered' AND deletedAt IS NULL ORDER BY updatedAt DESC
-      `),
-      getAllTracks: this.db.prepare(`
-        SELECT * FROM learning_tracks WHERE deletedAt IS NULL ORDER BY originDate DESC
-      `),
-      deleteTrack: this.db.prepare(`
-        UPDATE learning_tracks SET deletedAt = ?, updatedAt = ?, status = 'deleted' WHERE id = ?
-      `),
-      getPendingRevisions: this.db.prepare(`
-        SELECT * FROM learning_tracks
-        WHERE deletedAt IS NULL
-          AND status = 'active'
-          AND (
-            (day1Date <= ? AND day1Status = 'pending')
-            OR (day7Date <= ? AND day7Status = 'pending' AND day1Status IN ('completed', 'skipped'))
-            OR (day30Date <= ? AND day30Status = 'pending' AND day7Status IN ('completed', 'skipped'))
-          )
-        ORDER BY originDate ASC
-      `),
-      updateStageScheduled: (stage: LearningStage) => {
-        const goalCol = stage === 1 ? 'day1GoalId' : stage === 2 ? 'day7GoalId' : 'day30GoalId'
-        const statusCol = stage === 1 ? 'day1Status' : stage === 2 ? 'day7Status' : 'day30Status'
-        return this.db.prepare(`
-          UPDATE learning_tracks
-          SET ${statusCol} = 'scheduled', ${goalCol} = ?, updatedAt = ?
-          WHERE id = ? AND deletedAt IS NULL
-        `)
-      },
-      updateStageCompleted: (stage: LearningStage) => {
-        const statusCol = stage === 1 ? 'day1Status' : stage === 2 ? 'day7Status' : 'day30Status'
-        const completedCol =
-          stage === 1 ? 'day1CompletedAt' : stage === 2 ? 'day7CompletedAt' : 'day30CompletedAt'
-        const nextStage = stage + 1
-        // A late revision moves the next one, so the gap between them is kept
-        const spacing = { 1: ['day7Date', 6], 2: ['day30Date', 23], 3: null } as const
-        const next = spacing[stage]
-        const shiftNext = next
-          ? `${next[0]} = CASE WHEN ${next[0].replace('Date', 'Status')} = 'pending'
-               THEN MAX(${next[0]}, date(?, '+${next[1]} days')) ELSE ${next[0]} END,`
-          : ''
-        // An earlier stage that is caught up later must not set the track back
-        const status =
-          stage === 3
-            ? "'mastered'"
-            : "CASE WHEN day30Status = 'completed' THEN 'mastered' ELSE status END"
-        return this.db.prepare(`
-          UPDATE learning_tracks
-          SET ${statusCol} = 'completed',
-              ${completedCol} = ?,
-              ${shiftNext}
-              currentStage = MAX(currentStage, ${nextStage}),
-              status = ${status},
-              updatedAt = ?
-          WHERE id = ? AND deletedAt IS NULL
-        `)
-      }
-    }
-  }
-
-  private mapTrackRow(r: LearningTrackRow): LearningTrack {
-    return {
-      id: r.id,
-      title: r.title,
-      originalGoalId: r.originalGoalId || undefined,
-      originDate: r.originDate,
-      currentStage: Number(r.currentStage),
-      status: r.status as LearningTrackStatus,
-      day1Date: r.day1Date,
-      day1Status: r.day1Status as LearningRevisionStatus,
-      day1GoalId: r.day1GoalId || undefined,
-      day1CompletedAt: r.day1CompletedAt || undefined,
-      day7Date: r.day7Date,
-      day7Status: r.day7Status as LearningRevisionStatus,
-      day7GoalId: r.day7GoalId || undefined,
-      day7CompletedAt: r.day7CompletedAt || undefined,
-      day30Date: r.day30Date,
-      day30Status: r.day30Status as LearningRevisionStatus,
-      day30GoalId: r.day30GoalId || undefined,
-      day30CompletedAt: r.day30CompletedAt || undefined,
-      note: r.note || undefined,
-      createdAt: r.createdAt,
-      updatedAt: r.updatedAt || undefined,
-      deletedAt: r.deletedAt || undefined
-    }
-  }
-
-  private trackParams(track: LearningTrack): Record<string, unknown> {
-    return {
-      id: track.id,
-      title: track.title,
-      originalGoalId: track.originalGoalId ?? null,
-      originDate: track.originDate,
-      currentStage: track.currentStage,
-      status: track.status,
-      day1Date: track.day1Date,
-      day1Status: track.day1Status,
-      day1GoalId: track.day1GoalId ?? null,
-      day1CompletedAt: track.day1CompletedAt ?? null,
-      day7Date: track.day7Date,
-      day7Status: track.day7Status,
-      day7GoalId: track.day7GoalId ?? null,
-      day7CompletedAt: track.day7CompletedAt ?? null,
-      day30Date: track.day30Date,
-      day30Status: track.day30Status,
-      day30GoalId: track.day30GoalId ?? null,
-      day30CompletedAt: track.day30CompletedAt ?? null,
-      note: track.note ?? null,
-      createdAt: track.createdAt,
-      updatedAt: track.updatedAt ?? new Date().toISOString(),
-      deletedAt: track.deletedAt ?? null
-    }
-  }
-
-  public async createTrack(
-    title: string,
-    originDate: string,
-    options?: {
-      id?: string
-      originalGoalId?: string
-      note?: string
-    }
-  ): Promise<LearningTrack> {
-    const now = new Date().toISOString()
-    const track: LearningTrack = {
-      id: options?.id ?? randomUUID(),
-      title: title.trim(),
-      originalGoalId: options?.originalGoalId,
-      originDate,
-      currentStage: 1,
-      status: 'active',
-      day1Date: shiftDate(originDate, 1),
-      day1Status: 'pending',
-      day7Date: shiftDate(originDate, 7),
-      day7Status: 'pending',
-      day30Date: shiftDate(originDate, 30),
-      day30Status: 'pending',
-      note: options?.note?.trim() || undefined,
-      createdAt: now,
-      updatedAt: now
-    }
-
-    // A cancelled track starts over; it has to outlive its own deletion in a sync
-    const previous = this.stmts.getDeletedAt.get(track.id) as { deletedAt: string } | undefined
-    if (previous) {
-      const time = Math.max(Date.now(), Date.parse(previous.deletedAt) + OUTLIVE_DELETION_MS)
-      track.updatedAt = new Date(time).toISOString()
-    }
-    this.stmts.upsertTrack.run(this.trackParams(track))
-    this.callbacks?.markDirtyLearning?.()
-    return track
-  }
-
-  public upsertTracks(tracks: LearningTrack[]): void {
-    this.db.transaction(() => {
-      for (const track of tracks) this.stmts.upsertTrack.run(this.trackParams(track))
-    })()
-  }
-
-  /** Fills in goal references that were missing when the tracks were stored. */
-  public relinkTracks(tracks: LearningTrack[]): void {
-    this.db.transaction(() => {
-      for (const track of tracks) this.stmts.relinkTrack.run(this.trackParams(track))
-    })()
-  }
-
-  public getAllTracksIncludingDeleted(): LearningTrack[] {
-    const rows = this.stmts.getAllTracksIncludingDeleted.all() as LearningTrackRow[]
-    return rows.map((r) => this.mapTrackRow(r))
-  }
-
-  /** Takes a track back whose first revision has not been finished. Returns whether it did. */
-  public cancelTrack(id: string): boolean {
-    const now = new Date().toISOString()
-    const { changes } = this.db
-      .prepare(
-        `UPDATE learning_tracks SET deletedAt = ?, updatedAt = ?, status = 'deleted'
-         WHERE id = ? AND deletedAt IS NULL AND day1Status IN ('pending', 'scheduled')`
+      getReviewsForItem: db.prepare(
+        'SELECT * FROM learning_reviews WHERE itemId = ? ORDER BY at ASC, id ASC'
+      ),
+      getAllReviews: db.prepare('SELECT * FROM learning_reviews ORDER BY at ASC, id ASC'),
+      getReviewsForMonth: db.prepare(
+        'SELECT * FROM learning_reviews WHERE substr(day, 1, 7) = ? ORDER BY at ASC, id ASC'
+      ),
+      getAllReviewMonths: db.prepare(
+        'SELECT DISTINCT substr(day, 1, 7) AS month FROM learning_reviews ORDER BY month ASC'
+      ),
+      getReviewById: db.prepare('SELECT * FROM learning_reviews WHERE id = ?'),
+      getQuestionsForItem: db.prepare(
+        'SELECT * FROM learning_questions WHERE itemId = ? ORDER BY createdAt ASC, id ASC'
+      ),
+      getAllQuestions: db.prepare(
+        'SELECT * FROM learning_questions ORDER BY createdAt ASC, id ASC'
+      ),
+      getQuestionById: db.prepare('SELECT * FROM learning_questions WHERE id = ?'),
+      flagQuestion: db.prepare(
+        'UPDATE learning_questions SET flaggedAt = ?, updatedAt = ? WHERE id = ?'
+      ),
+      updateTopicStatus: db.prepare(
+        'UPDATE learning_items SET status = ?, updatedAt = ? WHERE topicId = ? AND deletedAt IS NULL'
+      ),
+      deleteReviewsForItems: db.prepare(
+        'DELETE FROM learning_reviews WHERE itemId IN (SELECT value FROM json_each(?))'
+      ),
+      deleteQuestionsForItems: db.prepare(
+        'DELETE FROM learning_questions WHERE itemId IN (SELECT value FROM json_each(?))'
       )
-      .run(now, now, id)
+    }
+  }
+
+  private itemParams(item: LearningItem): Record<string, unknown> {
+    return {
+      id: item.id,
+      source: item.source,
+      topicId: item.topicId,
+      topicTitle: item.topicTitle,
+      conceptRef: item.conceptRef ?? null,
+      title: item.title,
+      originalGoalId: item.originalGoalId ?? null,
+      note: item.note ?? null,
+      startAt: item.startAt,
+      startStep: item.startStep,
+      startDue: item.startDue,
+      status: item.status,
+      step: item.step,
+      dueDate: item.dueDate,
+      missStreak: item.missStreak,
+      lastMissDay: item.lastMissDay ?? null,
+      sureMiss: item.sureMiss ? 1 : 0,
+      createdAt: item.createdAt,
+      updatedAt: item.updatedAt,
+      deletedAt: item.deletedAt ?? null
+    }
+  }
+
+  public createEraItem(params: {
+    id: string
+    title: string
+    originDate: string
+    originalGoalId?: string
+    note?: string
+    now?: string
+  }): LearningItem {
+    const now = params.now ?? new Date().toISOString()
+    const startDue = shiftDate(params.originDate, 1)
+    let updatedAt = now
+    const prev = this.stmts.getDeletedAt.get(params.id) as { deletedAt: string } | undefined
+    if (prev) {
+      const time = Math.max(Date.parse(now), Date.parse(prev.deletedAt) + OUTLIVE_DELETION_MS)
+      updatedAt = new Date(time).toISOString()
+    }
+    const item: LearningItem = {
+      id: params.id,
+      source: 'era',
+      topicId: params.id,
+      topicTitle: params.title.trim(),
+      title: params.title.trim(),
+      originalGoalId: params.originalGoalId,
+      note: params.note?.trim() || undefined,
+      startAt: now,
+      startStep: 1,
+      startDue,
+      status: 'active',
+      step: 1,
+      dueDate: startDue,
+      missStreak: 0,
+      sureMiss: false,
+      createdAt: now,
+      updatedAt
+    }
+    this.stmts.upsertItem.run(this.itemParams(item))
+    this.callbacks?.markDirtyLearning?.()
+    return item
+  }
+
+  public upsertItem(item: LearningItem, markDirty = true): void {
+    this.stmts.upsertItem.run(this.itemParams(item))
+    if (markDirty) this.callbacks?.markDirtyLearning?.()
+  }
+
+  public upsertItems(items: LearningItem[], markDirty = false): void {
+    this.db.transaction(() => {
+      for (const item of items) this.stmts.upsertItem.run(this.itemParams(item))
+    })()
+    if (markDirty && items.length > 0) this.callbacks?.markDirtyLearning?.()
+  }
+
+  public upsertQuestion(question: LearningQuestion, markDirty = true): void {
+    this.stmts.upsertQuestion.run({
+      id: question.id,
+      itemId: question.itemId,
+      question: question.question,
+      answerKey: question.answerKey,
+      why: question.why ?? null,
+      mode: question.mode,
+      seconds: question.seconds ?? null,
+      flaggedAt: question.flaggedAt ?? null,
+      createdAt: question.createdAt,
+      updatedAt: question.updatedAt
+    })
+    if (markDirty) this.callbacks?.markDirtyLearning?.()
+  }
+
+  public upsertQuestions(questions: LearningQuestion[], markDirty = false): void {
+    this.db.transaction(() => {
+      for (const q of questions) this.upsertQuestion(q, false)
+    })()
+    if (markDirty && questions.length > 0) this.callbacks?.markDirtyLearning?.()
+  }
+
+  /** Inserts a review if its ID does not exist yet. Returns true when inserted. */
+  public insertReview(review: LearningReview, markDirty = true): boolean {
+    const info = this.stmts.insertReviewIgnore.run({
+      id: review.id,
+      itemId: review.itemId,
+      questionId: review.questionId ?? null,
+      question: review.question ?? null,
+      answerKey: review.answerKey ?? null,
+      at: review.at,
+      day: review.day,
+      kind: review.kind,
+      result: review.result ?? null,
+      regradeOf: review.regradeOf ?? null,
+      said: review.said ?? null,
+      hints: review.hints ?? null,
+      sure: review.sure === undefined ? null : review.sure ? 1 : 0,
+      mode: review.mode,
+      seconds: review.seconds ?? null,
+      source: review.source
+    })
+    if (info.changes > 0) {
+      if (markDirty) this.callbacks?.markDirtyReviewMonth?.(review.day.slice(0, 7))
+      return true
+    }
+    return false
+  }
+
+  public insertReviews(reviews: LearningReview[], markDirty = false): number {
+    let inserted = 0
+    const months = new Set<string>()
+    this.db.transaction(() => {
+      for (const r of reviews) {
+        if (this.insertReview(r, false)) {
+          inserted++
+          months.add(r.day.slice(0, 7))
+        }
+      }
+    })()
+    if (markDirty) {
+      for (const m of months) this.callbacks?.markDirtyReviewMonth?.(m)
+    }
+    return inserted
+  }
+
+  /** Recomputes computed columns for a single item from its review history. */
+  public recomputeItem(itemId: string): LearningItem | null {
+    const item = this.getItemByIdIncludingDeleted(itemId)
+    if (!item) return null
+    const reviews = this.getReviewsForItem(itemId)
+    const state = replayRecallSchedule(item, reviews)
+    this.stmts.updateItemComputed.run({
+      id: itemId,
+      step: state.step,
+      dueDate: state.dueDate,
+      missStreak: state.missStreak,
+      lastMissDay: state.lastMissDay,
+      sureMiss: state.sureMiss ? 1 : 0
+    })
+    return {
+      ...item,
+      step: state.step,
+      dueDate: state.dueDate,
+      missStreak: state.missStreak,
+      lastMissDay: state.lastMissDay ?? undefined,
+      sureMiss: state.sureMiss
+    }
+  }
+
+  public recomputeItems(itemIds: Iterable<string>): void {
+    const ids = [...new Set(itemIds)]
+    if (ids.length === 0) return
+    this.db.transaction(() => {
+      for (const id of ids) this.recomputeItem(id)
+    })()
+  }
+
+  public recomputeAllItems(): void {
+    const items = this.getAllItemsIncludingDeleted()
+    this.recomputeItems(items.map((i) => i.id))
+  }
+
+  public getItemById(id: string): LearningItem | null {
+    const row = this.stmts.getItemById.get(id) as LearningItemRow | undefined
+    return row ? mapItemRow(row) : null
+  }
+
+  public getItemByIdIncludingDeleted(id: string): LearningItem | null {
+    const row = this.stmts.getItemByIdIncludingDeleted.get(id) as LearningItemRow | undefined
+    return row ? mapItemRow(row) : null
+  }
+
+  public getItemByOriginalGoalId(goalId: string): LearningItem | null {
+    const row = this.stmts.getItemByOriginalGoalId.get(goalId) as LearningItemRow | undefined
+    return row ? mapItemRow(row) : null
+  }
+
+  public getAllItems(): LearningItem[] {
+    return (this.stmts.getAllItems.all() as LearningItemRow[]).map(mapItemRow)
+  }
+
+  public getAllItemsIncludingDeleted(): LearningItem[] {
+    return (this.stmts.getAllItemsIncludingDeleted.all() as LearningItemRow[]).map(mapItemRow)
+  }
+
+  public getActiveItemsByTopic(topicId: string): LearningItem[] {
+    return (this.stmts.getActiveItemsByTopic.all(topicId) as LearningItemRow[]).map(mapItemRow)
+  }
+
+  public getItemsByTopicIncludingDeleted(topicId: string): LearningItem[] {
+    return (this.stmts.getItemsByTopicIncludingDeleted.all(topicId) as LearningItemRow[]).map(
+      mapItemRow
+    )
+  }
+
+  public getDueItems(date: string): LearningItem[] {
+    return (this.stmts.getDueItems.all(date) as LearningItemRow[]).map(mapItemRow)
+  }
+
+  public getPausedTopics(): PausedRecallTopic[] {
+    return this.stmts.getPausedTopics.all() as PausedRecallTopic[]
+  }
+
+  public setTopicPaused(topicId: string, paused: boolean): void {
+    const now = new Date().toISOString()
+    const { changes } = this.stmts.updateTopicStatus.run(paused ? 'paused' : 'active', now, topicId)
+    if (changes > 0) this.callbacks?.markDirtyLearning?.()
+  }
+
+  public getReviewsForItem(itemId: string): LearningReview[] {
+    return (this.stmts.getReviewsForItem.all(itemId) as LearningReviewRow[]).map(mapReviewRow)
+  }
+
+  public getAllReviews(): LearningReview[] {
+    return (this.stmts.getAllReviews.all() as LearningReviewRow[]).map(mapReviewRow)
+  }
+
+  public getReviewsForMonth(month: string): LearningReview[] {
+    return (this.stmts.getReviewsForMonth.all(month) as LearningReviewRow[]).map(mapReviewRow)
+  }
+
+  public getAllReviewMonths(): string[] {
+    return (this.stmts.getAllReviewMonths.all() as Array<{ month: string }>).map((r) => r.month)
+  }
+
+  public getReviewById(reviewId: string): LearningReview | null {
+    const row = this.stmts.getReviewById.get(reviewId) as LearningReviewRow | undefined
+    return row ? mapReviewRow(row) : null
+  }
+
+  public getQuestionsForItem(itemId: string): LearningQuestion[] {
+    return (this.stmts.getQuestionsForItem.all(itemId) as LearningQuestionRow[]).map(mapQuestionRow)
+  }
+
+  public getAllQuestions(): LearningQuestion[] {
+    return (this.stmts.getAllQuestions.all() as LearningQuestionRow[]).map(mapQuestionRow)
+  }
+
+  public getQuestionById(id: string): LearningQuestion | null {
+    const row = this.stmts.getQuestionById.get(id) as LearningQuestionRow | undefined
+    return row ? mapQuestionRow(row) : null
+  }
+
+  public flagQuestion(questionId: string, at = new Date().toISOString()): boolean {
+    const { changes } = this.stmts.flagQuestion.run(at, at, questionId)
     if (changes > 0) this.callbacks?.markDirtyLearning?.()
     return changes > 0
   }
 
-  public async getTrackById(id: string): Promise<LearningTrack | null> {
-    const row = this.stmts.getTrackById.get(id) as LearningTrackRow | undefined
-    return row ? this.mapTrackRow(row) : null
-  }
-
-  public async getTrackByOriginalGoalId(goalId: string): Promise<LearningTrack | null> {
-    const row = this.stmts.getTrackByOriginalGoalId.get(goalId) as LearningTrackRow | undefined
-    return row ? this.mapTrackRow(row) : null
-  }
-
-  public async getTracks(status?: 'active' | 'mastered'): Promise<LearningTrack[]> {
-    let rows: LearningTrackRow[]
-    if (status === 'active') {
-      rows = this.stmts.getActiveTracks.all() as LearningTrackRow[]
-    } else if (status === 'mastered') {
-      rows = this.stmts.getMasteredTracks.all() as LearningTrackRow[]
-    } else {
-      rows = this.stmts.getAllTracks.all() as LearningTrackRow[]
-    }
-    return rows.map((r) => this.mapTrackRow(r))
-  }
-
-  public async getPendingRevisions(date: string): Promise<LearningTrack[]> {
-    const rows = this.stmts.getPendingRevisions.all(date, date, date) as LearningTrackRow[]
-    return rows.map((r) => this.mapTrackRow(r))
-  }
-
-  public async markStageScheduled(
-    trackId: string,
-    stage: LearningStage,
-    goalId: string
-  ): Promise<void> {
+  public updateItemNote(itemId: string, note: string): LearningItem | null {
+    const item = this.getItemById(itemId)
+    if (!item) return null
     const now = new Date().toISOString()
-    this.stmts.updateStageScheduled(stage).run(goalId, now, trackId)
-    this.callbacks?.markDirtyLearning?.()
+    const updated: LearningItem = { ...item, note: note.trim() || undefined, updatedAt: now }
+    this.upsertItem(updated, true)
+    return updated
   }
 
-  public async markStageCompleted(
-    trackId: string,
-    stage: LearningStage,
-    completedAt = new Date().toISOString()
-  ): Promise<void> {
+  public updateItemTitleAndNote(itemId: string, title: string, note?: string): void {
+    const item = this.getItemById(itemId)
+    if (!item) return
+    const trimmedTitle = title.trim() || item.title
+    const trimmedNote = note?.trim() || undefined
+    if (item.title === trimmedTitle && item.note === trimmedNote) return
     const now = new Date().toISOString()
-    const day = localDateStr(new Date(completedAt))
-    const params = stage === 3 ? [completedAt] : [completedAt, day]
-    this.stmts.updateStageCompleted(stage).run(...params, now, trackId)
-    this.callbacks?.markDirtyLearning?.()
+    this.upsertItem(
+      {
+        ...item,
+        title: trimmedTitle,
+        topicTitle: item.source === 'era' ? trimmedTitle : item.topicTitle,
+        note: trimmedNote,
+        updatedAt: now
+      },
+      true
+    )
   }
 
-  /** Takes back a completed stage, unless the stage after it has already begun. */
-  public reopenStage(trackId: string, stage: LearningStage, goalId: string): void {
-    const days: readonly string[] = ['day1', 'day7', 'day30']
-    const day = days[stage - 1]
-    const next = stage < 3 ? days[stage] : undefined
-    // The completion time stays: it tells sync which completion was taken back. Finishing late
-    // moved the next stage, which goes back to where it was planned.
-    const resetNext = next ? `${next}Date = date(originDate, '+${next.slice(3)} days'),` : ''
-    const { changes } = this.db
-      .prepare(
-        `UPDATE learning_tracks SET ${day}Status = 'scheduled', ${resetNext}
-           ${day}GoalId = ?,
-           currentStage = ${stage}, status = 'active', updatedAt = ?
-         WHERE id = ? AND deletedAt IS NULL AND ${day}Status = 'completed'
-           ${next ? `AND ${next}Status = 'pending'` : ''}`
-      )
-      .run(goalId, new Date().toISOString(), trackId)
-    if (changes > 0) this.callbacks?.markDirtyLearning?.()
-  }
-
-  /** Skips stages whose scheduled task was deleted, so the track can go on. */
-  public skipDeletedStages(): void {
+  /** Removes an item only if it has zero recorded reviews (used when reopening an original task). */
+  public removeUnreviewedItem(itemId: string): boolean {
+    const item = this.getItemById(itemId)
+    if (!item) return false
+    const reviewCount = (
+      this.db
+        .prepare('SELECT COUNT(*) AS count FROM learning_reviews WHERE itemId = ?')
+        .get(itemId) as {
+        count: number
+      }
+    ).count
+    if (reviewCount > 0) return false
     const now = new Date().toISOString()
-    let changes = 0
-    for (const [n, stage] of [1, 2, 3].entries()) {
-      const day = (['day1', 'day7', 'day30'] as const)[n]
-      changes += this.db
+    this.upsertItem({ ...item, deletedAt: now, updatedAt: now }, true)
+    return true
+  }
+
+  /** Soft-deletes items and hard-deletes their questions/reviews (SPEC-003 disconnect removal). */
+  public removeItems(itemIds: string[]): void {
+    if (itemIds.length === 0) return
+    const now = new Date().toISOString()
+    const idsJson = JSON.stringify(itemIds)
+    const months = new Set<string>()
+    this.db.transaction(() => {
+      const reviewRows = this.db
         .prepare(
-          `UPDATE learning_tracks SET ${day}Status = 'skipped', currentStage = ${stage + 1},
-             status = '${stage === 3 ? 'paused' : 'active'}', updatedAt = ?
-           WHERE deletedAt IS NULL AND status = 'active' AND ${day}Status = 'scheduled'
-             AND EXISTS (SELECT 1 FROM daily_goals g WHERE g.id = ${day}GoalId
-               AND g.deletedAt IS NOT NULL)
-             AND NOT EXISTS (SELECT 1 FROM daily_goals g
-               WHERE g.learningTrackId = learning_tracks.id AND g.learningStage = ${stage}
-                 AND g.deletedAt IS NULL)`
+          'SELECT DISTINCT substr(day, 1, 7) AS month FROM learning_reviews WHERE itemId IN (SELECT value FROM json_each(?))'
         )
-        .run(now).changes
-    }
-    if (changes > 0) this.callbacks?.markDirtyLearning?.()
+        .all(idsJson) as Array<{ month: string }>
+      for (const r of reviewRows) months.add(r.month)
+      for (const id of itemIds) {
+        const item = this.getItemByIdIncludingDeleted(id)
+        if (item) {
+          this.upsertItem({ ...item, deletedAt: now, updatedAt: now }, false)
+        }
+      }
+      this.stmts.deleteReviewsForItems.run(idsJson)
+      this.stmts.deleteQuestionsForItems.run(idsJson)
+    })()
+    this.callbacks?.markDirtyLearning?.()
+    for (const m of months) this.callbacks?.markDirtyReviewMonth?.(m)
+  }
+
+  public removeAllMadData(): string[] {
+    const madItems = this.getAllItemsIncludingDeleted().filter((i) => i.source === 'mad')
+    const ids = madItems.map((i) => i.id)
+    const topicIds = [...new Set(madItems.map((i) => i.topicId))]
+    this.removeItems(ids)
+    return topicIds
+  }
+
+  public deleteQuestionsAndReviewsForDeletedItems(): void {
+    const deletedIds = this.getAllItemsIncludingDeleted()
+      .filter((i) => Boolean(i.deletedAt))
+      .map((i) => i.id)
+    if (deletedIds.length === 0) return
+    const idsJson = JSON.stringify(deletedIds)
+    this.db.transaction(() => {
+      this.stmts.deleteReviewsForItems.run(idsJson)
+      this.stmts.deleteQuestionsForItems.run(idsJson)
+    })()
   }
 }

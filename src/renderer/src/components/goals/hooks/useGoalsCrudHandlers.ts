@@ -2,7 +2,7 @@ import { useCallback } from 'react'
 import { type Task, DEFAULT_SORT_ORDER, type GoalType } from '@shared/types/task'
 import { localDateStr } from '@shared/date'
 import { applyTaskEdit } from '@/lib/taskEdit'
-import { evaluateAmbiguity } from '@/lib/ambiguityClassifier'
+import { evaluateAmbiguity, needsAmbiguityCheck } from '@/lib/ambiguityClassifier'
 import { type useToast } from '@/lib/useToast'
 import { calculateFractionalSortOrders, rebalanceGoals } from '../fractionalIndex'
 import type { GoalsPanelProps } from '../types'
@@ -124,7 +124,11 @@ export function useGoalsCrudHandlers({
     async (goal: Task, newStatus: Task['status']) => {
       if (goal.status === newStatus) return
 
-      if (newStatus === 'in_progress' && goal.status !== 'in_progress') {
+      if (
+        newStatus === 'in_progress' &&
+        goal.status !== 'in_progress' &&
+        needsAmbiguityCheck(goal)
+      ) {
         const evalResult = evaluateAmbiguity(goal.title)
         if (evalResult.isVague && onOpenAmbiguityGate) {
           onOpenAmbiguityGate({

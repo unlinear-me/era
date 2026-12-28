@@ -2,6 +2,7 @@ import fssync from 'fs'
 import path from 'path'
 import Database from 'better-sqlite3'
 import { logger } from '../platform/logger'
+import { SCHEMA_VERSION } from './databaseSchema'
 
 export class DatabaseCorruptError extends Error {}
 
@@ -58,10 +59,20 @@ export function restoreFromBackup(dbPath: string, backupDir: string): number | n
       try {
         const tempDb = new Database(candidatePath, { readonly: true })
         let result: Array<{ quick_check: string }>
+        let version: number
         try {
           result = tempDb.pragma('quick_check') as Array<{ quick_check: string }>
+          version = Number(tempDb.pragma('user_version', { simple: true }) ?? 0)
         } finally {
           tempDb.close()
+        }
+
+        if (version < SCHEMA_VERSION) {
+          logger.warn(
+            'db',
+            `Backup ${backup} uses older schema v${version} (< v${SCHEMA_VERSION}), skipping...`
+          )
+          continue
         }
 
         if (Array.isArray(result) && result[0]?.quick_check === 'ok') {
