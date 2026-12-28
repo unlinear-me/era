@@ -1,250 +1,258 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { DataManager } from '../../src/main/db/dataManager'
-import type { LearningTrack } from '@shared/types/learning'
-import type { Task } from '@shared/types/task'
-import { CloudFolder, makeDevice, openData } from '../support/device'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { openData } from '../support/device'
 
-beforeEach(() => {
-  vi.useFakeTimers({ now: new Date('2026-03-10T10:00:00'), toFake: ['Date'] })
-})
+const DATE = '2026-03-10'
+
 afterEach(() => {
   vi.useRealTimers()
 })
 
-const goTo = (date: string): void => void vi.setSystemTime(new Date(`${date}T10:00:00`))
-
-/** Saves the status the way the app does, so that the learning track follows. */
-async function setStatus(data: DataManager, task: Task, status: Task['status']): Promise<Task> {
-  const before = data.learningService.captureStatuses([task.id])
-  const saved = await data.goalsRepo.updateGoal(task.date, { ...task, status })
-  await data.learningService.onGoalsSaved([saved], before)
-  return saved
-}
-
-async function learn(data: DataManager, title = 'Graph theory'): Promise<Task> {
-  const task = await data.goalsRepo.addGoal('2026-03-10', title, undefined, undefined, 'learning')
-  return setStatus(data, task, 'done')
-}
-
-const revisionsOn = (data: DataManager, date: string): Promise<Task[]> => {
-  goTo(date)
-  return data.learningService.materializeRevisionsForDate(date)
-}
-const track = async (data: DataManager): Promise<LearningTrack> =>
-  (await data.learningRepo.getTracks())[0]
-
-describe('spaced revisions', () => {
-  it('come up one at a time until the topic is mastered', async () => {
+describe('recall schedule & tasks (SPEC-001)', () => {
+  it('completing a learning task creates one active item due tomorrow; reopening removes it if unreviewed', async () => {
+    vi.useFakeTimers({ now: new Date(`${DATE}T10:00:00`), toFake: ['Date'] })
     const data = openData()
-    await learn(data)
-    expect(await revisionsOn(data, '2026-03-10')).toEqual([])
+    const goal = await data.goalsRepo.addGoal(
+      DATE,
+      'Learn SQL joins',
+      undefined,
+      'Keep left rows with NULLs',
+      'learning'
+    )
+    const before = data.learningService.captureStatuses([goal.id])
+    const done = await data.goalsRepo.updateGoal(DATE, { ...goal, status: 'done' })
+    await data.learningService.onGoalsSaved([done], before)
 
-    for (const stage of [1, 2, 3]) {
-      const due = (await track(data))[(['day1Date', 'day7Date', 'day30Date'] as const)[stage - 1]]
-      const [revision, ...others] = await revisionsOn(data, due)
-      expect(others).toEqual([])
-      expect(revision).toMatchObject({
-        title: 'Revise: Graph theory',
-        learningStage: stage
-      })
-      await setStatus(data, revision, 'done')
-    }
-    expect((await track(data)).status).toBe('mastered')
-    expect(await revisionsOn(data, '2027-03-10')).toEqual([])
-  })
-
-  it('are created once, however often the day is opened', async () => {
-    const data = openData()
-    await learn(data)
-    expect(await revisionsOn(data, '2026-03-11')).toHaveLength(1)
-    expect(await revisionsOn(data, '2026-03-11')).toEqual([])
-    expect(await data.goalsRepo.getGoals('2026-03-11')).toHaveLength(1)
-  })
-
-  it('finishing, editing and finishing again does not start a second track', async () => {
-    const data = openData()
-    const task = await learn(data)
-    await setStatus(data, { ...task, title: 'Edited' }, 'done')
-    const open = await setStatus(data, task, 'planned')
-    await setStatus(data, open, 'done')
-    expect(await data.learningRepo.getTracks()).toHaveLength(1)
-  })
-
-  it('a deleted revision is skipped and the next one still comes', async () => {
-    const data = openData()
-    await learn(data)
-    const [first] = await revisionsOn(data, '2026-03-11')
-    await data.goalsRepo.deleteGoal(first.id)
-    expect(await revisionsOn(data, '2026-03-12')).toEqual([])
-    expect(await track(data)).toMatchObject({ day1Status: 'skipped' })
-    expect(await revisionsOn(data, '2026-03-17')).toMatchObject([{ learningStage: 2 }])
-  })
-
-  for (const how of ['deleted forever', 'emptied from the trash', 'purged after 30 days'])
-    it(`a revision ${how} before the next day still lets the track go on`, async () => {
-      const data = openData()
-      await learn(data)
-      const [first] = await revisionsOn(data, '2026-03-11')
-      await data.goalsRepo.deleteGoal(first.id)
-      if (how === 'deleted forever') await data.goalsRepo.trash.hardDeleteGoal(first.id)
-      else if (how === 'emptied from the trash') await data.goalsRepo.trash.emptyTrash()
-      else {
-        goTo('2026-04-11')
-        await data.goalsRepo.trash.purgeSoftDeletedRecordsOlderThan(30)
-      }
-      expect(await track(data)).toMatchObject({ day1Status: 'skipped', currentStage: 2 })
-      expect(await revisionsOn(data, '2026-04-12')).toMatchObject([{ learningStage: 2 }])
+    const items = data.learningRepo.getAllItems()
+    expect(items).toHaveLength(1)
+    expect(items[0]).toMatchObject({
+      source: 'era',
+      title: 'Learn SQL joins',
+      step: 1,
+      dueDate: '2026-03-11'
     })
 
-  it('a revision purged on another device lets the track go on here too', async () => {
+    // Materialize on 2026-03-11
+    vi.setSystemTime(new Date('2026-03-11T10:00:00'))
+    const changed = await data.learningService.materializeForDate('2026-03-11')
+    expect(changed).toContain('2026-03-11')
+    const board = await data.goalsRepo.getBoardGoals('2026-03-11', true)
+    expect(
+      board.some((g) => g.title === 'Recall: Learn SQL joins' && g.recallTaskKind === 'recall')
+    ).toBe(true)
+
+    // Reopening the original task before any review removes the item and its planned recall task
+    const beforeReopen = data.learningService.captureStatuses([done.id])
+    const reopened = await data.goalsRepo.updateGoal(DATE, { ...done, status: 'in_progress' })
+    await data.learningService.onGoalsSaved([reopened], beforeReopen)
+    expect(data.learningRepo.getAllItems()).toHaveLength(0)
+  })
+
+  it('AC-10: completing a recall task or a carried copy creates no new item', async () => {
     const data = openData()
-    await learn(data)
-    const [first] = await revisionsOn(data, '2026-03-11')
-    await data.goalsRepo.trash.setPurgedRecords(
-      [{ id: first.id, entity: 'daily_goals', purgedAt: new Date().toISOString() }],
-      true
+    const item = data.learningRepo.createEraItem({
+      id: 'item-1',
+      title: 'Indexing',
+      originDate: DATE
+    })
+    const recallTask = await data.goalsRepo.addGoal(
+      '2026-03-11',
+      'Recall: Indexing',
+      undefined,
+      undefined,
+      'learning',
+      'learning-yellow',
+      undefined,
+      'planned',
+      item.topicId,
+      'recall',
+      'learning'
     )
-    expect(await track(data)).toMatchObject({ day1Status: 'skipped' })
+    const before = data.learningService.captureStatuses([recallTask.id])
+    const done = await data.goalsRepo.updateGoal('2026-03-11', { ...recallTask, status: 'done' })
+    await data.learningService.onGoalsSaved([done], before)
+    expect(data.learningRepo.getAllItems()).toHaveLength(1)
   })
 
-  it('a topic that is reopened is not revised until it is finished again', async () => {
+  it('runs a full recall session, retry, mark change, note save, pause/resume, and offer flow', async () => {
+    vi.useFakeTimers({ now: new Date('2026-03-10T10:00:00'), toFake: ['Date'] })
     const data = openData()
-    const task = await learn(data)
-    const open = await setStatus(data, task, 'planned')
-    expect(await revisionsOn(data, '2026-03-11')).toEqual([])
+    const item = data.learningRepo.createEraItem({
+      id: 'item-a',
+      title: 'Binary Search',
+      originDate: '2026-03-09'
+    })
+    // Due today (2026-03-10)
+    await data.learningService.materializeForDate('2026-03-10')
+    const [recallTask] = await data.goalsRepo.getBoardGoals('2026-03-10', true)
+    expect(recallTask?.recallTaskKind).toBe('recall')
 
-    goTo('2026-03-15')
-    await setStatus(data, open, 'done')
-    expect(await track(data)).toMatchObject({ status: 'active', day1Date: '2026-03-16' })
-    expect(await revisionsOn(data, '2026-03-16')).toMatchObject([{ learningStage: 1 }])
+    // Missing note -> save note -> session reflects it
+    const s0 = await data.learningService.getRecallSession(recallTask.id)
+    expect(s0.items).toHaveLength(1)
+    expect(s0.items[0].hasNote).toBe(false)
+    data.learningService.saveRecallNote({ itemId: item.id, note: 'Halves search space each step' })
+
+    // Submit miss -> retry queued -> change mark to pass
+    const missRes = await data.learningService.submitRecall({
+      id: 'rev-1',
+      goalId: recallTask.id,
+      itemId: item.id,
+      said: 'forgot',
+      sure: true,
+      result: 'miss',
+      seconds: 12,
+      retry: false,
+      mode: 'type'
+    })
+    expect(missRes.remainingCount).toBe(1)
+    const s1 = await data.learningService.getRecallSession(recallTask.id)
+    expect(s1.items[0].isRetry).toBe(true)
+
+    // Idempotent duplicate review ID
+    const dup = await data.learningService.submitRecall({
+      id: 'rev-1',
+      goalId: recallTask.id,
+      itemId: item.id,
+      said: 'forgot',
+      result: 'miss',
+      retry: false
+    })
+    expect(dup.remainingCount).toBe(1)
+
+    // Change mark to pass
+    const changed = await data.learningService.changeRecallMark({
+      reviewId: 'rev-1',
+      result: 'pass'
+    })
+    expect(changed.remainingCount).toBe(0)
+
+    // Pause & resume
+    data.learningService.setTopicPaused(item.topicId, true)
+    expect(data.learningService.getPausedTopics()).toHaveLength(1)
+    data.learningService.setTopicPaused(item.topicId, false)
+    expect(data.learningService.getPausedTopics()).toHaveLength(0)
+
+    // Offers: lesson + mission + hide + plan + report + still known
+    const nowIso = new Date().toISOString()
+    data.learningOffersRepo.upsertOffer({
+      id: 'offer-lesson',
+      topicId: item.topicId,
+      kind: 'lesson',
+      title: 'Tree Search',
+      minutes: 15,
+      createdAt: nowIso,
+      updatedAt: nowIso
+    })
+    data.learningOffersRepo.upsertOffer({
+      id: 'offer-mission',
+      topicId: item.topicId,
+      kind: 'mission',
+      title: 'Implement binary search',
+      task: 'Write it from scratch',
+      ask: 'Which edge case tripped you?',
+      createdAt: nowIso,
+      updatedAt: nowIso
+    })
+    expect(data.learningService.getLearningOffer(item.topicId)?.kind).toBe('mission')
+    expect(data.learningService.hideLearningOffer('offer-mission')).toBe(true)
+    expect(data.learningService.getLearningOffer(item.topicId)?.kind).toBe('lesson')
+    const planned = await data.learningService.planLearningOffer({
+      offerId: 'offer-lesson',
+      day: '2026-03-11'
+    })
+    expect(planned.recallTaskKind).toBe('lesson')
+    data.learningService.saveMissionReport({ offerId: 'offer-mission', report: 'Off by one' })
+    expect(data.learningOffersRepo.getById('offer-mission')?.report).toBe('Off by one')
+
+    // Still known summary & evidence
+    const summary = data.learningService.getStillKnown()
+    expect(Array.isArray(summary.topics)).toBe(true)
+    expect(data.learningService.getStillKnownEvidence(item.id)).toBeNull()
   })
 
-  it('reopening a topic also takes back a revision that was not started', async () => {
+  it('handles MAD sure-miss fix tasks, question flagging, and do-it skip', async () => {
+    vi.useFakeTimers({ now: new Date('2026-12-20T10:00:00'), toFake: ['Date'] })
     const data = openData()
-    const task = await learn(data)
-    await revisionsOn(data, '2026-03-11')
-    await setStatus(data, task, 'planned')
-    expect(await data.goalsRepo.getGoals('2026-03-11')).toEqual([])
-  })
+    const nowIso = new Date().toISOString()
+    data.learningRepo.upsertItem({
+      id: 'mad-item-1',
+      source: 'mad',
+      topicId: 'mad:guitar',
+      topicTitle: 'Guitar',
+      conceptRef: 'C1',
+      title: 'F barre chord',
+      startAt: '2026-12-10T00:00:00Z',
+      startStep: 1,
+      startDue: '2026-12-20',
+      status: 'active',
+      step: 1,
+      dueDate: '2026-12-20',
+      missStreak: 0,
+      sureMiss: false,
+      createdAt: nowIso,
+      updatedAt: nowIso
+    })
+    data.learningRepo.upsertQuestion({
+      id: 'q-do',
+      itemId: 'mad-item-1',
+      question: 'Play F barre slowly',
+      answerKey: 'All 6 strings ring',
+      mode: 'do',
+      seconds: 90,
+      createdAt: '2026-12-10T00:00:00Z',
+      updatedAt: '2026-12-10T00:00:00Z'
+    })
+    data.learningRepo.upsertQuestion({
+      id: 'q-type',
+      itemId: 'mad-item-1',
+      question: 'Where does your thumb sit?',
+      answerKey: 'Behind the neck',
+      why: 'Gives leverage',
+      mode: 'type',
+      createdAt: '2026-12-11T00:00:00Z',
+      updatedAt: '2026-12-11T00:00:00Z'
+    })
+    await data.learningService.materializeForDate('2026-12-20')
+    const [task] = await data.goalsRepo.getBoardGoals('2026-12-20', true)
+    const s1 = await data.learningService.getRecallSession(task.id)
+    expect(s1.items[0].canSkipDoIt).toBe(true)
 
-  it('reopening a topic keeps a revision that was started', async () => {
-    const data = openData()
-    const task = await learn(data)
-    const [first] = await revisionsOn(data, '2026-03-11')
-    await setStatus(data, first, 'in_progress')
-    await setStatus(data, task, 'planned')
-    expect(await track(data)).toMatchObject({ day1Status: 'scheduled' })
-    expect(await data.goalsRepo.getGoals('2026-03-11')).toHaveLength(1)
-  })
+    const s2 = await data.learningService.skipDoItQuestion({
+      goalId: task.id,
+      itemId: 'mad-item-1',
+      questionId: 'q-do'
+    })
+    expect(s2.items[0].questionId).toBe('q-type')
 
-  it('finishing a revision late and reopening it leaves the schedule as it was', async () => {
-    const data = openData()
-    await learn(data)
-    const before = await track(data)
-    const [first] = await revisionsOn(data, '2026-03-18')
-    const done = await setStatus(data, first, 'done')
-    expect((await track(data)).day7Date).not.toBe(before.day7Date)
-    await setStatus(data, done, 'planned')
-    const { day1Date, day7Date, day30Date } = before
-    expect(await track(data)).toMatchObject({ day1Date, day7Date, day30Date })
-  })
+    // Flagging the only remaining unskipped question leaves 0 prompts cleanly
+    const s3 = await data.learningService.flagRecallQuestion({
+      goalId: task.id,
+      itemId: 'mad-item-1',
+      questionId: 'q-type'
+    })
+    expect(s3.items).toHaveLength(0)
 
-  it('reopening a revision takes its completion back', async () => {
-    const data = openData()
-    await learn(data)
-    const [first] = await revisionsOn(data, '2026-03-11')
-    const done = await setStatus(data, first, 'done')
-    await setStatus(data, done, 'planned')
-    expect(await track(data)).toMatchObject({ day1Status: 'scheduled', currentStage: 1 })
-  })
-})
-
-describe('on two devices', () => {
-  it('both creating the same revision offline leaves one', async () => {
-    const cloud = new CloudFolder()
-    const a = makeDevice(cloud)
-    const b = makeDevice(cloud)
-    await learn(a.data)
-    await a.sync()
-    await b.sync()
-
-    // Opened on different days, so even the date of the copies differs
-    const [early] = await revisionsOn(a.data, '2026-03-11')
-    const [late] = await revisionsOn(b.data, '2026-03-12')
-    expect(late.id).not.toBe(early.id)
-    for (let round = 0; round < 3; round++) {
-      await a.sync()
-      await b.sync()
-    }
-
-    for (const { data } of [a, b]) {
-      const open = [
-        ...(await data.goalsRepo.getGoals('2026-03-11')),
-        ...(await data.goalsRepo.getGoals('2026-03-12'))
-      ]
-      expect(open.map((g) => g.id)).toEqual([early.id])
-    }
-  })
-
-  it('a revision completed on one survives a change on the other', async () => {
-    const cloud = new CloudFolder()
-    const a = makeDevice(cloud)
-    const b = makeDevice(cloud)
-    await learn(a.data)
-    const [first] = await revisionsOn(a.data, '2026-03-11')
-    for (const d of [a, b]) await d.sync()
-
-    await setStatus(a.data, first, 'done')
-    goTo('2026-03-12')
-    const t = await track(b.data)
-    b.data.learningRepo.upsertTracks([
-      { ...t, note: 'edited', updatedAt: new Date().toISOString() }
-    ])
-    for (let round = 0; round < 3; round++) {
-      await b.sync()
-      await a.sync()
-    }
-    for (const { data } of [a, b]) {
-      expect(await track(data)).toMatchObject({ day1Status: 'completed', note: 'edited' })
-    }
-  })
-
-  it('reopening a revision is not undone by the other', async () => {
-    const cloud = new CloudFolder()
-    const a = makeDevice(cloud)
-    const b = makeDevice(cloud)
-    await learn(a.data)
-    const [first] = await revisionsOn(a.data, '2026-03-11')
-    const done = await setStatus(a.data, first, 'done')
-    for (const d of [a, b]) await d.sync()
-    expect((await track(b.data)).day1Status).toBe('completed')
-
-    goTo('2026-03-12')
-    const open = await setStatus(a.data, done, 'planned')
-    for (let round = 0; round < 3; round++) for (const d of [a, b]) await d.sync()
-    for (const { data } of [a, b]) expect((await track(data)).day1Status).toBe('scheduled')
-
-    goTo('2026-03-13')
-    await setStatus(b.data, open, 'done')
-    for (let round = 0; round < 3; round++) for (const d of [a, b]) await d.sync()
-    for (const { data } of [a, b]) expect((await track(data)).day1Status).toBe('completed')
-  })
-
-  it('finishing a topic again right after reopening it reaches the other', async () => {
-    const cloud = new CloudFolder()
-    const a = makeDevice(cloud)
-    const b = makeDevice(cloud)
-    const task = await learn(a.data)
-    for (const d of [a, b]) await d.sync()
-
-    vi.setSystemTime(Date.now() + 5_000)
-    const open = await setStatus(a.data, task, 'planned')
-    for (const d of [a, b]) await d.sync()
-    expect(await b.data.learningRepo.getTracks()).toEqual([])
-
-    vi.setSystemTime(Date.now() + 5_000)
-    await setStatus(a.data, open, 'done')
-    for (const d of [a, b, a]) await d.sync()
-    for (const { data } of [a, b]) expect(await track(data)).toMatchObject({ status: 'active' })
+    // Add a fresh question and submit a confident miss -> creates a fix task
+    data.learningRepo.upsertQuestion({
+      id: 'q-fresh',
+      itemId: 'mad-item-1',
+      question: 'Which finger bars fret 1?',
+      answerKey: 'Index finger on its bony side',
+      mode: 'type',
+      createdAt: '2026-12-12T00:00:00Z',
+      updatedAt: '2026-12-12T00:00:00Z'
+    })
+    await data.learningService.submitRecall({
+      id: 'rev-sure-miss',
+      goalId: task.id,
+      itemId: 'mad-item-1',
+      questionId: 'q-fresh',
+      result: 'miss',
+      sure: true,
+      mode: 'type',
+      retry: false
+    })
+    const board = await data.goalsRepo.getBoardGoals('2026-12-20', true)
+    expect(board.some((g) => g.recallTaskKind === 'fix')).toBe(true)
   })
 })

@@ -1,5 +1,8 @@
 import { describe, it, expect } from 'vitest'
-import { evaluateAmbiguity } from '../../src/renderer/src/lib/ambiguityClassifier'
+import {
+  evaluateAmbiguity,
+  needsAmbiguityCheck
+} from '../../src/renderer/src/lib/ambiguityClassifier'
 import { makeTask } from '../support/factories'
 
 describe('Ambiguity Gate Pre-Commitment & Action Atomizer Logic', () => {
@@ -50,6 +53,13 @@ describe('Ambiguity Gate Pre-Commitment & Action Atomizer Logic', () => {
       expect(evaluation.isVague).toBe(false)
       expect(evaluation.score).toBeLessThan(0.5)
     }
+  })
+
+  it('skips vagueness gate for recall, fix, lesson, and mission tasks (SPEC-001 FR-9)', () => {
+    for (const recallTaskKind of ['recall', 'fix', 'lesson', 'mission'] as const) {
+      expect(needsAmbiguityCheck({ recallTaskKind })).toBe(false)
+    }
+    expect(needsAmbiguityCheck({})).toBe(true)
   })
 
   it('correctly classifies boundary cases for Action Atomizer', () => {

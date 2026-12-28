@@ -22,8 +22,8 @@ export function mapGoalRow(r: Task & { sortOrder: number | null }): Task {
     deletedAt: r.deletedAt ?? undefined,
     restoredAt: r.restoredAt ?? undefined,
     reopenedAt: r.reopenedAt ?? undefined,
-    learningTrackId: r.learningTrackId ?? undefined,
-    learningStage: (r.learningStage as 1 | 2 | 3) ?? undefined,
+    recallTopicId: r.recallTopicId ?? undefined,
+    recallTaskKind: r.recallTaskKind ?? undefined,
     horizonGoalId: r.horizonGoalId ?? undefined,
     goalType:
       r.groupTag?.trim().toLowerCase() === 'learning' || r.goalType === 'learning'

@@ -168,6 +168,43 @@ export const api: EraAPI = {
     reopen: (goalId, status) => invoke(IpcChannels.ReopenHorizonGoal, { goalId, status }),
     linkTask: (taskId, horizonGoalId) =>
       invoke(IpcChannels.LinkTaskHorizon, { taskId, horizonGoalId })
+  },
+
+  learning: {
+    getRecallSession: (goalId) => invoke(IpcChannels.GetRecallSession, goalId),
+    submitRecall: (payload) => invoke(IpcChannels.SubmitRecall, payload),
+    changeRecallMark: (payload) => invoke(IpcChannels.ChangeRecallMark, payload),
+    flagRecallQuestion: (payload) => invoke(IpcChannels.FlagRecallQuestion, payload),
+    skipDoItQuestion: (payload) => invoke(IpcChannels.SkipDoItQuestion, payload),
+    saveRecallNote: (payload) => invoke(IpcChannels.SaveRecallNote, payload),
+    setTopicPaused: (payload) => invoke(IpcChannels.SetRecallTopicPaused, payload),
+    getPausedTopics: () => invoke(IpcChannels.GetPausedRecallTopics),
+    getOffer: (topicId) => invoke(IpcChannels.GetLearningOffer, topicId),
+    planOffer: (payload) => invoke(IpcChannels.PlanLearningOffer, payload),
+    hideOffer: (offerId) => invoke(IpcChannels.HideLearningOffer, offerId),
+    saveMissionReport: (payload) => invoke(IpcChannels.SaveMissionReport, payload),
+    getStillKnown: () => invoke(IpcChannels.GetStillKnown),
+    getStillKnownEvidence: (itemId) => invoke(IpcChannels.GetStillKnownEvidence, itemId)
+  },
+
+  madLink: {
+    getStatus: () => invoke(IpcChannels.GetMadLinkStatus),
+    connect: (payload) => invoke(IpcChannels.ConnectMad, payload),
+    disconnect: (payload) => invoke(IpcChannels.DisconnectMad, payload),
+    previewPaste: (text) => invoke(IpcChannels.PreviewMadPaste, text),
+    importPaste: (payload) => invoke(IpcChannels.ImportMadPaste, payload),
+    getCopyText: (topicId) => invoke(IpcChannels.GetMadCopyText, topicId)
+  },
+
+  study: {
+    importStudy: () => invoke(IpcChannels.ImportStudy),
+    list: () => invoke(IpcChannels.ListStudies),
+    get: (studyId) => invoke(IpcChannels.GetStudy, studyId),
+    logTime: (payload) => invoke(IpcChannels.LogStudyTime, payload),
+    getQuiz: (studyId) => invoke(IpcChannels.GetStudyQuiz, studyId),
+    submitAnswer: (payload) => invoke(IpcChannels.SubmitStudyAnswer, payload),
+    previewExport: (studyId) => invoke(IpcChannels.PreviewStudyExport, studyId),
+    exportStudy: (studyId) => invoke(IpcChannels.ExportStudy, studyId)
   }
 }
 

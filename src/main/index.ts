@@ -30,7 +30,11 @@ import { SessionIpcController } from './ipc/SessionIpcController'
 import { SettingsIpcController } from './ipc/SettingsIpcController'
 import { UpdateIpcController } from './ipc/UpdateIpcController'
 import { UpdateService } from './services/UpdateService'
-import { RevisionScheduler } from './services/RevisionScheduler'
+import { RecallScheduler } from './services/RecallScheduler'
+import { MadLinkService } from './mad-link/MadLinkService'
+import { LearningIpcController } from './ipc/LearningIpcController'
+import { MadLinkIpcController } from './ipc/MadLinkIpcController'
+import { StudyIpcController } from './ipc/StudyIpcController'
 import { showNativeNotification } from './platform/notifications'
 import { GlobalShortcutManager } from './services/GlobalShortcutManager'
 import { startSleepWitness, stopSleepWitness } from './platform/sleepWitness'
@@ -295,9 +299,28 @@ if (!gotTheLock) {
       syncManager?.scheduleSyncAfterWrite(target)
     }
 
-    const revisionScheduler = new RevisionScheduler({ dataManager, syncAfterWrite })
-    revisionScheduler.start()
-    app.on('will-quit', () => revisionScheduler.stop())
+    const recallScheduler = new RecallScheduler({ dataManager, syncAfterWrite })
+    recallScheduler.start()
+    app.on('will-quit', () => recallScheduler.stop())
+
+    const madLinkService = new MadLinkService({
+      db: dataManager.getDb(),
+      learningRepo: dataManager.learningRepo,
+      offersRepo: dataManager.learningOffersRepo,
+      settingsRepo: dataManager.settingsRepo,
+      learningService: dataManager.learningService,
+      userDataPath: dataManager.getDataPath(),
+      onImported: async () => {
+        await recallScheduler.materialize()
+        notifyDataUpdated({ syncLearning: true })
+      }
+    })
+    dataManager.learningService.setHooks({
+      onMadChanged: () => madLinkService.scheduleWriteBack(),
+      isTopicFolderLinked: (topicId) => madLinkService.isTopicFolderLinked(topicId)
+    })
+    madLinkService.start()
+    app.on('will-quit', () => madLinkService.stop())
 
     // Register Domain IPC Controllers
     const logsController = new LogsIpcController({
@@ -329,6 +352,29 @@ if (!gotTheLock) {
     })
     horizonGoalsController.register()
 
+    const learningController = new LearningIpcController({
+      dataManager,
+      syncAfterWrite,
+      broadcastUpdate: notifyDataUpdated,
+      security,
+      onMadWriteBack: () => madLinkService.scheduleWriteBack()
+    })
+    learningController.register()
+
+    const madLinkController = new MadLinkIpcController({
+      madLinkService,
+      getMainWindow: () => windowManager.getMainWindow(),
+      security
+    })
+    madLinkController.register()
+
+    const studyController = new StudyIpcController({
+      studyService: dataManager.studyService,
+      getMainWindow: () => windowManager.getMainWindow(),
+      security
+    })
+    studyController.register()
+
     const reminderController = new ReminderIpcController({
       scheduler,
       security
@@ -337,13 +383,19 @@ if (!gotTheLock) {
 
     const onSyncedData = (target?: SyncTarget): void => {
       notifyDataUpdated(target)
-      if (target?.syncLearning) void revisionScheduler.materialize()
+      if (target?.syncLearning) {
+        void recallScheduler.materialize()
+        madLinkService.scheduleWriteBack()
+      }
     }
     syncManager = new SyncManager(dataManager, scheduler, onSyncedData, () =>
       windowManager.getMainWindow()
     )
     app.on('browser-window-focus', () => {
-      if (!isQuitting) syncManager?.driveSync.syncOnFocus()
+      if (!isQuitting) {
+        syncManager?.driveSync.syncOnFocus()
+        void madLinkService.refresh()
+      }
     })
 
     const trayGenerator = new TrayGenerator(() => windowManager.getMainWindow(), logNow)
@@ -407,6 +459,7 @@ if (!gotTheLock) {
       dataManager,
       scheduler,
       onDataDeleted: () => {
+        void madLinkService.wipeEraFiles()
         const { sessionService } = sessionController
         if (sessionService.restartIdle()) {
           sessionController.dispatchSessionUpdate(sessionService.getState())
@@ -603,6 +656,9 @@ if (!gotTheLock) {
         logsController.destroy()
         goalsController.destroy()
         horizonGoalsController.destroy()
+        learningController.destroy()
+        madLinkController.destroy()
+        studyController.destroy()
         reminderController.unregister()
         sessionController.destroy()
         systemController.destroy()

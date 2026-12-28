@@ -4,7 +4,6 @@ import { type Task } from '@shared/types/task'
 import type { PurgedRecord } from './types'
 import { type LogsRepository } from './LogsRepository'
 import { logger } from '../platform/logger'
-import { skipStagesOfPurgedGoals } from './LearningRepository'
 
 interface TrashDirtyCallbacks {
   markDirtyGoalDate: (date: string) => void
@@ -133,11 +132,6 @@ export class TrashArchiveRepository {
     }
   }
 
-  /** Lets the learning tracks of these tasks go on before the tasks are deleted for good. */
-  private skipLearningStages(goalIds: string[]): void {
-    if (skipStagesOfPurgedGoals(this.db, goalIds) > 0) this.callbacks?.markDirtyLearning?.()
-  }
-
   public async getDeletedGoals(limit = 100, offset = 0, query?: string): Promise<Task[]> {
     const trimmed = query?.trim()
     let rows: GoalRow[]
@@ -216,7 +210,6 @@ export class TrashArchiveRepository {
     if (!existing || !existing.deletedAt) return { success: false }
     const now = new Date().toISOString()
     const result = this.db.transaction(() => {
-      this.skipLearningStages([goalId])
       this.stmts.addPurgedRecord.run(goalId, 'daily_goals', now)
       if (existing.title) {
         this.logsRepo.stmts.backfillLogGoalTitle.run(existing.title, goalId)
@@ -240,7 +233,6 @@ export class TrashArchiveRepository {
     const affectedDates = new Set<string>()
     const now = new Date().toISOString()
     const tx = this.db.transaction((goals: { id: string; title?: string; date?: string }[]) => {
-      this.skipLearningStages(goals.map((g) => g.id))
       for (const g of goals) {
         if (g.date) affectedDates.add(g.date)
         this.stmts.addPurgedRecord.run(g.id, 'daily_goals', now)
@@ -286,8 +278,6 @@ export class TrashArchiveRepository {
     const allowed = records.filter((r) => r.entity === 'daily_goals' || r.entity === 'horizon_goal')
     const deleteHorizonGoalById = this.db.prepare(`DELETE FROM horizon_goals WHERE id = ?`)
     const tx = this.db.transaction((items: PurgedRecord[]): number => {
-      const taskIds = items.filter((r) => r.entity === 'daily_goals').map((r) => r.id)
-      if (fromSync && taskIds.length > 0) this.skipLearningStages(taskIds)
       let deleted = 0
       for (const r of items) {
         this.stmts.addPurgedRecord.run(r.id, r.entity, r.purgedAt)
@@ -315,7 +305,6 @@ export class TrashArchiveRepository {
     }[]
 
     const tx = this.db.transaction(() => {
-      this.skipLearningStages(oldGoals.map((g) => g.id))
       for (const g of oldGoals) {
         this.stmts.addPurgedRecord.run(g.id, 'daily_goals', now)
         if (g.title) {

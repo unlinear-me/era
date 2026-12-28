@@ -4,7 +4,6 @@ import { type Task, type GoalType } from '@shared/types/task'
 import { parseLocalDate } from '@shared/date'
 import { lifecycleTime, shouldIncomingOverwrite, type SyncApplyResult } from '../../sync/syncUtils'
 import { mapGoalRow } from '../goalRow'
-import { skipStagesOfPurgedGoals } from '../LearningRepository'
 import { type SettingsRepository } from '../SettingsRepository'
 import {
   assertValidDate,
@@ -59,8 +58,6 @@ export function setGoals(
       }
       ctx.stmts.upsertDailyGoal.run(goalParams(goal))
     }
-    const purgedHere = [...existingIds].filter((id) => purgedIds.has(id))
-    if (skipStagesOfPurgedGoals(ctx.db, purgedHere) > 0) ctx.callbacks?.markDirtyLearning?.()
     for (const id of existingIds) {
       if (purgedIds.has(id)) {
         ctx.stmts.deleteGoalById.run(id)
@@ -97,8 +94,8 @@ export function addGoal(
   groupColor?: string,
   sortOrder?: number,
   status?: Task['status'],
-  learningTrackId?: string,
-  learningStage?: 1 | 2 | 3,
+  recallTopicId?: string,
+  recallTaskKind?: Task['recallTaskKind'],
   goalType?: GoalType,
   id?: string,
   horizonGoalId?: string
@@ -130,8 +127,8 @@ export function addGoal(
     groupColor: resolvedColor,
     sortOrder: nextSort,
     updatedAt: now,
-    learningTrackId: learningTrackId?.trim() || undefined,
-    learningStage,
+    recallTopicId: recallTopicId?.trim() || undefined,
+    recallTaskKind,
     horizonGoalId: horizonGoalId?.trim() || undefined,
     goalType:
       groupTag?.trim().toLowerCase() === 'learning' || goalType === 'learning' ? 'learning' : 'work'
@@ -190,12 +187,14 @@ function mergeEdit(
     reopenedAt: computeReopenedAt(goal, existing, now),
     updatedAt: now,
     // Like the other fields, a link sent empty is removed and one left out stays
-    learningTrackId:
-      goal.learningTrackId !== undefined
-        ? goal.learningTrackId?.trim() || undefined
-        : existing?.learningTrackId,
-    learningStage:
-      goal.learningStage !== undefined ? goal.learningStage || undefined : existing?.learningStage,
+    recallTopicId:
+      goal.recallTopicId !== undefined
+        ? goal.recallTopicId?.trim() || undefined
+        : existing?.recallTopicId,
+    recallTaskKind:
+      goal.recallTaskKind !== undefined
+        ? goal.recallTaskKind || undefined
+        : existing?.recallTaskKind,
     horizonGoalId:
       goal.horizonGoalId !== undefined
         ? goal.horizonGoalId?.trim() || undefined

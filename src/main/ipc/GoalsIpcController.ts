@@ -84,19 +84,8 @@ export class GoalsIpcController {
       ) {
         throw new Error('Invalid AddGoal payload')
       }
-      const {
-        date,
-        title,
-        deadline,
-        note,
-        groupTag,
-        groupColor,
-        sortOrder,
-        status,
-        learningTrackId,
-        learningStage,
-        goalType
-      } = payload
+      const { date, title, deadline, note, groupTag, groupColor, sortOrder, status, goalType } =
+        payload
       const goal = await goalsRepo.addGoal(
         date,
         title,
@@ -106,8 +95,8 @@ export class GoalsIpcController {
         groupColor,
         sortOrder,
         status,
-        learningTrackId,
-        learningStage,
+        undefined,
+        undefined,
         goalType
       )
       await learningService.onGoalsSaved([goal])
@@ -120,12 +109,19 @@ export class GoalsIpcController {
         throw new Error('Invalid UpdateGoal payload')
       }
       const { date, goal } = payload
-      const before = learningService.captureStatuses([goal.id])
-      const updatedGoal = await goalsRepo.updateGoal(date, goal)
+      // Renderer can never set or alter recall ownership metadata
+      const existing = await goalsRepo.getGoalById(goal.id, true)
+      const safeGoal = {
+        ...goal,
+        recallTopicId: existing?.recallTopicId,
+        recallTaskKind: existing?.recallTaskKind
+      }
+      const before = learningService.captureStatuses([safeGoal.id])
+      const updatedGoal = await goalsRepo.updateGoal(date, safeGoal)
       await learningService.onGoalsSaved([updatedGoal], before)
       const targetDates = [date]
-      if (goal.date && goal.date !== date) {
-        targetDates.push(goal.date)
+      if (safeGoal.date && safeGoal.date !== date) {
+        targetDates.push(safeGoal.date)
       }
       const today = goalsRepo.getTodayDate()
       if (!targetDates.includes(today)) {
@@ -139,11 +135,20 @@ export class GoalsIpcController {
       if (!payload || !Array.isArray(payload.goals) || !payload.goals.every(isValidGoalObject)) {
         throw new Error('Invalid UpdateGoals payload')
       }
-      const { goals } = payload
-      const before = learningService.captureStatuses(goals.map((g) => g.id))
-      const updatedGoals = await goalsRepo.updateGoals(goals)
+      const safeGoals = await Promise.all(
+        payload.goals.map(async (g) => {
+          const existing = await goalsRepo.getGoalById(g.id, true)
+          return {
+            ...g,
+            recallTopicId: existing?.recallTopicId,
+            recallTaskKind: existing?.recallTaskKind
+          }
+        })
+      )
+      const before = learningService.captureStatuses(safeGoals.map((g) => g.id))
+      const updatedGoals = await goalsRepo.updateGoals(safeGoals)
       await learningService.onGoalsSaved(updatedGoals, before)
-      const affectedDates = Array.from(new Set(goals.map((g) => g.date).filter(Boolean)))
+      const affectedDates = Array.from(new Set(safeGoals.map((g) => g.date).filter(Boolean)))
       const today = goalsRepo.getTodayDate()
       if (!affectedDates.includes(today)) {
         affectedDates.push(today)

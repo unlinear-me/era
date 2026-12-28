@@ -11,7 +11,7 @@ import type { DataManager } from '../../src/main/db/dataManager'
 import { DriveSyncManager } from '../../src/main/sync/driveSync'
 import { ReminderScheduler } from '../../src/main/scheduler/scheduler'
 import { UpdateService } from '../../src/main/services/UpdateService'
-import { RevisionScheduler } from '../../src/main/services/RevisionScheduler'
+import { RecallScheduler } from '../../src/main/services/RecallScheduler'
 import { IpcChannels } from '@shared/types/ipc'
 import { localDateStr } from '@shared/date'
 import { type Task } from '@shared/types/task'
@@ -301,18 +301,18 @@ describe('tasks', () => {
       groupTag: 'learning'
     })) as Task
     await invoke(IpcChannels.UpdateGoal, MAIN, { date: DATE, goal: { ...task, status: 'done' } })
-    const revisions = new RevisionScheduler({ dataManager: data, syncAfterWrite: () => undefined })
-    await revisions.checkDay()
+    const recalls = new RecallScheduler({ dataManager: data, syncAfterWrite: () => undefined })
+    await recalls.checkDay()
     vi.setSystemTime(new Date('2026-03-11T10:00:00'))
     // Reading the board creates nothing; the new day does
     const before = (await invoke(IpcChannels.GetGoals, MAIN, { date: '2026-03-11' })) as Task[]
-    expect(before.map((g) => g.title)).not.toContain('Revise: Topic')
-    await revisions.checkDay()
+    expect(before.map((g) => g.title)).not.toContain('Recall: Topic')
+    await recalls.checkDay()
     const board = (await invoke(IpcChannels.GetGoals, MAIN, { date: '2026-03-11' })) as Task[]
-    expect(board.map((g) => g.title)).toContain('Revise: Topic')
+    expect(board.map((g) => g.title)).toContain('Recall: Topic')
   })
 
-  it('reopening a learning topic from another day takes back its track', async () => {
+  it('reopening a learning topic from another day takes back its item', async () => {
     vi.useFakeTimers({ now: new Date(`${DATE}T10:00:00`), toFake: ['Date'] })
     const task = (await invoke(IpcChannels.AddGoal, MAIN, {
       date: DATE,
@@ -320,7 +320,7 @@ describe('tasks', () => {
       groupTag: 'learning'
     })) as Task
     await invoke(IpcChannels.UpdateGoal, MAIN, { date: DATE, goal: { ...task, status: 'done' } })
-    expect(await data.learningRepo.getTracks()).toHaveLength(1)
+    expect(data.learningRepo.getAllItems()).toHaveLength(1)
     vi.setSystemTime(new Date('2026-03-12T10:00:00'))
 
     const copy = (await invoke(IpcChannels.ReopenGoal, MAIN, {
@@ -328,7 +328,7 @@ describe('tasks', () => {
       toDate: '2026-03-12'
     })) as Task
     expect(copy).toMatchObject({ date: '2026-03-12', status: 'in_progress' })
-    expect(await data.learningRepo.getTracks()).toEqual([])
+    expect(data.learningRepo.getAllItems()).toEqual([])
     expect(synced.at(-1)).toMatchObject({ goalDates: [DATE, '2026-03-12'] })
   })
 

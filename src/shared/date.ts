@@ -4,6 +4,18 @@ export const DAY_MS = 24 * HOUR_MS
 
 export const DATE_RE = /^\d{4}-\d{2}-\d{2}$/
 
+export function isValidDate(date: string): boolean {
+  if (!DATE_RE.test(date)) return false
+  const [year, month, day] = date.split('-').map(Number)
+  const d = new Date(year, month - 1, day, 12, 0, 0, 0)
+  return (
+    !isNaN(d.getTime()) &&
+    d.getFullYear() === year &&
+    d.getMonth() === month - 1 &&
+    d.getDate() === day
+  )
+}
+
 export function assertValidDate(date: string, label = 'date'): void {
   if (!DATE_RE.test(date)) {
     throw new Error(`Invalid ${label}: "${date}" — expected YYYY-MM-DD`)

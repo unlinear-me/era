@@ -54,10 +54,10 @@ async function shared(title = 'Report'): Promise<Task> {
 
 async function expectSameData(): Promise<void> {
   const dump = async (d: Device): Promise<unknown> => {
-    const { dailyGoals, logs, learningTracks, groupColors } = await d.data.exportAllData()
+    const { dailyGoals, logs, learningItems, groupColors } = await d.data.exportAllData()
     // Tasks added in the same millisecond have no defined order
     dailyGoals.sort((a, b) => a.id.localeCompare(b.id))
-    return { dailyGoals, logs, learningTracks, groupColors }
+    return { dailyGoals, logs, learningItems, groupColors }
   }
   expect(await dump(desktop)).toEqual(await dump(laptop))
 }
@@ -392,7 +392,7 @@ describe('damaged single files', () => {
       'settings.json',
       async (): Promise<void> => void laptop.settings.patchSettings({ theme: 'dark' })
     ],
-    ['learning-tracks.json', (): Promise<void> => startTrack(laptop)],
+    ['learning.json', (): Promise<void> => startTrack(laptop)],
     [
       'purged-records.json',
       async (): Promise<void> => {

@@ -26,8 +26,17 @@ async function seed(data: DataManager): Promise<{ taskId: string; logId: string 
   const log = makeLog(`${DATE}T09:00:00`, `${DATE}T09:30:00`, { goalId: task.id })
   await data.logsRepo.appendLog(DATE, log)
   data.settingsRepo.setGroupColor('work', 'red')
-  const track = await data.learningRepo.createTrack('Topic', DATE, { originalGoalId: task.id })
-  await data.goalsRepo.updateGoal(DATE, { ...task, learningTrackId: track.id, learningStage: 1 })
+  const item = data.learningRepo.createEraItem({
+    id: `item-${task.id}`,
+    title: 'Topic',
+    originDate: DATE,
+    originalGoalId: task.id
+  })
+  await data.goalsRepo.updateGoal(DATE, {
+    ...task,
+    recallTopicId: item.topicId,
+    recallTaskKind: 'recall'
+  })
   return { taskId: task.id, logId: log.id }
 }
 
@@ -81,7 +90,7 @@ describe('cloud backups', () => {
     expect((await restore(data, snapshot)).counts).toEqual({
       tasks: 1,
       logs: 0,
-      learningTracks: 0,
+      learningItems: 0,
       horizonGoals: 0
     })
     expect((await data.goalsRepo.getGoals(DATE))[0]).toMatchObject({ id: taskId, note: 'n' })
@@ -110,9 +119,9 @@ describe('cloud backups', () => {
     const target = openData()
     await restore(target, await createSnapshot(source))
     expect((await target.logsRepo.getLogs(DATE))[0].goalId).toBe(taskId)
-    const [track] = await target.learningRepo.getTracks()
-    expect(track.originalGoalId).toBe(taskId)
-    expect((await target.goalsRepo.getGoalById(taskId))?.learningTrackId).toBe(track.id)
+    const [item] = target.learningRepo.getAllItems()
+    expect(item.originalGoalId).toBe(taskId)
+    expect((await target.goalsRepo.getGoalById(taskId))?.recallTopicId).toBe(item.topicId)
     expect(target.getGroupColors()).toEqual({ work: 'red' })
   })
 

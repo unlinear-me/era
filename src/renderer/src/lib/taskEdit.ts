@@ -27,7 +27,7 @@ export function isLearningTask(task: { groupTag?: string; goalType?: GoalType })
 export function assignGroup(goal: Task, groupTag?: string, groupColor?: string): Task {
   const isLearning = groupTag?.trim().toLowerCase() === 'learning'
   const wasLearning = goal.groupTag?.trim().toLowerCase() === 'learning'
-  const isLeaving = wasLearning && !isLearning && !goal.learningStage
+  const isLeaving = wasLearning && !isLearning && !goal.recallTaskKind
   const goalType = isLearning ? 'learning' : isLeaving ? 'work' : goal.goalType
   return { ...goal, groupTag, groupColor: groupTag ? groupColor : undefined, goalType }
 }

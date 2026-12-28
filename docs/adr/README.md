@@ -28,3 +28,4 @@ Write an ADR when a change affects:
 | ADR-0002 | `ACCEPTED` | [Typed IPC Contract, Sender Authority, and Renderer Sandboxing](0002-ipc-contract-and-sender-authority.md) | 2026-12-19 |
 | ADR-0003 | `ACCEPTED` | [Ed25519-Signed In-App Updates with Hash Binding](0003-ed25519-signed-updates.md)                          | 2026-12-19 |
 | ADR-0004 | `ACCEPTED` | [Hidden, Isolated End-to-End Test Harness](0004-hidden-isolated-e2e-harness.md)                            | 2026-12-19 |
+| ADR-0005 | `ACCEPTED` | [MAD Link File and Paste Contract](0005-mad-link-file-contract.md)                                         | 2026-12-28 |

@@ -6,6 +6,7 @@ import { getGroupTheme, getPreferredGroupColor } from '../../lib/groupTheme'
 import { Icon } from '../ui/icon'
 import { Kbd } from '../ui/kbd'
 import { SaveError, ghostButtonClass, primaryButtonClass } from './PromptChrome'
+import { getPromptDetailCopy } from './promptCopy'
 
 export interface PromptDetailInputProps {
   currentOption?: PromptOption
@@ -73,22 +74,15 @@ export function PromptDetailInput({
   const isDetailRequired = currentOption?.type === 'other'
   const isSaving = status === 'saving'
 
-  const placeholderText = useMemo(() => {
-    if (currentOption?.type === 'goal') return `What did you do on "${currentOption.goal.title}"?`
-    return 'Describe what you worked on'
-  }, [currentOption])
+  const copy = useMemo(() => getPromptDetailCopy(currentOption), [currentOption])
 
   return (
     <>
       <div className="flex flex-col gap-1">
         <h3 className="text-[17px] font-semibold tracking-[-0.022em] text-foreground">
-          {isDetailRequired ? 'What was it?' : 'Add a note'}
+          {copy.heading}
         </h3>
-        <p className="text-[12px] text-muted-foreground">
-          {isDetailRequired
-            ? 'A few words so you recognize it on your timeline.'
-            : 'Optional. Leave it empty and save.'}
-        </p>
+        <p className="text-[12px] text-muted-foreground">{copy.helper}</p>
       </div>
 
       <div className="flex flex-col gap-1.5">
@@ -111,7 +105,7 @@ export function PromptDetailInput({
               setNote(e.target.value)
               if (validationError) setValidationError(null)
             }}
-            placeholder={placeholderText}
+            placeholder={copy.placeholder}
             disabled={isSaving}
             aria-invalid={!!validationError}
             aria-required={isDetailRequired}

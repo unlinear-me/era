@@ -5,7 +5,12 @@ import { type LogEntry } from '@shared/types/log'
 import { type AppSettings } from '@shared/types/settings'
 import { type Task } from '@shared/types/task'
 import { type HorizonGoal } from '@shared/types/horizonGoal'
-import { type LearningTrack } from '@shared/types/learning'
+import {
+  type LearningItem,
+  type LearningOffer,
+  type LearningQuestion,
+  type LearningReview
+} from '@shared/types/learning'
 import { logger } from '../platform/logger'
 import { mapLogRow } from '../repositories/LogsRepository'
 import { mapHorizonGoalRow, type RawHorizonGoalRow } from '../repositories/horizonGoalRow'
@@ -18,14 +23,22 @@ export interface ExportPayload {
   logs: LogEntry[]
   dailyGoals: Task[]
   horizonGoals: HorizonGoal[]
-  learningTracks: LearningTrack[]
+  learningItems: LearningItem[]
+  learningQuestions: LearningQuestion[]
+  learningReviews: LearningReview[]
+  learningOffers: LearningOffer[]
   groupColors: Record<string, string>
 }
 
 interface ExportContext {
   db: Database.Database
   mapGoalRow: (row: Task & { sortOrder: number | null }) => Task
-  getLearningTracks: () => Promise<LearningTrack[]>
+  getLearningData: () => {
+    items: LearningItem[]
+    questions: LearningQuestion[]
+    reviews: LearningReview[]
+    offers: LearningOffer[]
+  }
   getGroupColors: () => Record<string, string>
   getSettings: () => AppSettings
 }
@@ -217,7 +230,7 @@ export async function exportAllData(context: ExportContext): Promise<ExportPaylo
     .all() as RawHorizonGoalRow[]
   const allHorizonGoals: HorizonGoal[] = horizonGoalRows.map(mapHorizonGoalRow)
 
-  const learningTracks = await context.getLearningTracks()
+  const learning = context.getLearningData()
   const groupColors = context.getGroupColors()
 
   const rawSettings = context.getSettings()
@@ -228,13 +241,16 @@ export async function exportAllData(context: ExportContext): Promise<ExportPaylo
   }
 
   return {
-    version: 1,
+    version: 2,
     exportedAt: new Date().toISOString(),
     settings: sanitizedSettings,
     logs: allLogs,
     dailyGoals: allDailyGoals,
     horizonGoals: allHorizonGoals,
-    learningTracks,
+    learningItems: learning.items,
+    learningQuestions: learning.questions,
+    learningReviews: learning.reviews,
+    learningOffers: learning.offers,
     groupColors
   }
 }

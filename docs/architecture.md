@@ -18,7 +18,9 @@ Overview of the product, process boundaries, domain layout, and technical invari
 | Goals / tasks        | `src/main/repositories/DailyGoalsRepository.ts`, `src/main/repositories/dailyGoals/`, `GoalsRepository.ts`, `TrashArchiveRepository.ts`, `src/main/ipc/GoalsIpcController.ts`                                                          | `src/shared/types/task.ts`                                                                 | `src/renderer/src/components/GoalsPanel.tsx`, `src/renderer/src/components/goals/`, `src/renderer/src/hooks/useGoalOperations.ts`  |
 | Horizon goals        | `src/main/repositories/HorizonGoalsRepository.ts`, `horizonGoalRow.ts`, `src/main/ipc/HorizonGoalsIpcController.ts`, `src/main/sync/entities/horizonGoalsSync.ts`                                                                      | `src/shared/types/horizonGoal.ts`, `src/shared/horizonPeriod.ts`                           | `src/renderer/src/features/horizon-goals/`                                                                                         |
 | Logs & review        | `src/main/repositories/LogsRepository.ts`, `src/main/services/AnalyticsService.ts`, `src/main/ipc/LogsIpcController.ts`                                                                                                                | `src/shared/types/log.ts`, `src/shared/logMinutes.ts`                                      | `src/renderer/src/components/ReviewTab.tsx`, `DayReviewPanel.tsx`, `Heatmap.tsx`, `src/renderer/src/hooks/useReviewMetrics.ts`     |
-| Learning / revisions | `src/main/repositories/LearningRepository.ts`, `src/main/services/LearningService.ts`, `RevisionScheduler.ts`                                                                                                                          | `src/shared/types/learning.ts`                                                             | —                                                                                                                                  |
+| Learning / recall    | `src/main/repositories/LearningRepository.ts`, `LearningOffersRepository.ts`, `src/main/services/LearningService.ts`, `RecallScheduler.ts`, `src/main/ipc/LearningIpcController.ts`                                                    | `src/shared/types/learning.ts`, `src/shared/recallSchedule.ts`, `src/shared/stillKnown.ts` | `src/renderer/src/features/recall/`, `src/renderer/src/features/still-known/`                                                      |
+| MAD link & paste     | `src/main/mad-link/` (`parseLog.ts`, `parsePaste.ts`, `importLog.ts`, `writeBack.ts`, `copyText.ts`, `MadLinkService.ts`), `src/main/ipc/MadLinkIpcController.ts`                                                                      | `src/shared/types/madLink.ts`                                                              | `src/renderer/src/features/mad-link/`                                                                                              |
+| Delayed study        | `src/main/services/StudyService.ts`, `src/main/ipc/StudyIpcController.ts`                                                                                                                                                              | `src/shared/types/study.ts`                                                                | `src/renderer/src/features/study/`                                                                                                 |
 | Session & timer      | `src/main/services/SessionService.ts`, `src/main/ipc/SessionIpcController.ts`                                                                                                                                                          | `src/shared/types/session.ts`, `src/shared/sessionWork.ts`, `src/shared/breaks.ts`         | `src/renderer/src/context/` (`FocusSessionProvider.tsx`, `focusSessionStore.ts`, `hooks/`)                                         |
 | Scheduler & prompts  | `src/main/scheduler/` (`scheduler.ts`, `blockEnrichment.ts`, `breakNudges.ts`, `powerMonitorWatch.ts`, `promptBridge.ts`, `resumeLogic.ts`, `sessionState.ts`), `src/main/ipc/ReminderIpcController.ts`, `src/main/windows/prompt.ts`  | `src/shared/types/session.ts`                                                              | `src/renderer/src/components/PromptWindow.tsx`, `src/renderer/src/components/prompt/`                                              |
 | Settings & shortcuts | `src/main/repositories/SettingsRepository.ts`, `src/main/services/SettingsService.ts`, `GlobalShortcutManager.ts`, `src/main/ipc/SettingsIpcController.ts`                                                                             | `src/shared/types/settings.ts`, `src/shared/shortcuts.ts`, `src/shared/shortcutCatalog.ts` | `src/renderer/src/components/SettingsPanel.tsx`, `src/renderer/src/components/settings/`, `src/renderer/src/components/shortcuts/` |
@@ -87,6 +89,9 @@ Pure TypeScript contracts and framework-agnostic helpers shared across main, pre
 - `ipc/` — one controller per domain, no barrel file:
   - `GoalsIpcController.ts`
   - `HorizonGoalsIpcController.ts`
+  - `LearningIpcController.ts`
+  - `MadLinkIpcController.ts`
+  - `StudyIpcController.ts`
   - `LogsIpcController.ts`
   - `ReminderIpcController.ts`
   - `SessionIpcController.ts`
@@ -94,7 +99,7 @@ Pure TypeScript contracts and framework-agnostic helpers shared across main, pre
   - `SyncIpcController.ts`
   - `SystemIpcController.ts`
   - `UpdateIpcController.ts`
-- `services/` — `AnalyticsService`, `GlobalShortcutManager`, `LearningService`, `RevisionScheduler`, `SessionService`, `SettingsService`, `UpdateService` (plus `updateChecker`, `updateCleanup`, `updateDownloader`, `updateInstaller`, `updateReleaseUtils`, `updateTypes`, `updateVerification`), `WindowLayoutService`.
+- `services/` — `AnalyticsService`, `GlobalShortcutManager`, `LearningService`, `RecallScheduler`, `StudyService`, `SessionService`, `SettingsService`, `UpdateService` (plus `updateChecker`, `updateCleanup`, `updateDownloader`, `updateInstaller`, `updateReleaseUtils`, `updateTypes`, `updateVerification`), `WindowLayoutService`.
 - `scheduler/` — `scheduler.ts` (`ReminderScheduler`), `blockEnrichment.ts`, `breakNudges.ts`, `powerMonitorWatch.ts`, `promptBridge.ts`, `resumeLogic.ts`, `sessionState.ts`.
 - `sync/` — `SyncEngine`, `SyncManager`, `SyncStorageProvider`, `DirtyTracker`, `driveClient`, `driveOAuthServer`, `driveSync`, `syncUtils`, `entities/` (`datedFileSync`, `horizonGoalsSync`, `learningSync`, `purgedSync`, `settingsSync`, `SyncContext`), `providers/`.
 - `backup/` — `DriveBackupService`, `dataBackup`, `recover`, `retention`, `snapshot`, `snapshotWorker`.
@@ -111,6 +116,10 @@ Pure TypeScript contracts and framework-agnostic helpers shared across main, pre
 - `App.tsx`, `components/`, `context/`, `hooks/`, `lib/`.
 - `features/` — co-located multi-module features:
   - `src/renderer/src/features/horizon-goals/` — UI, hooks, tree helpers, and types for multi-horizon goals and alignment.
+  - `src/renderer/src/features/recall/` — recall session screen, do-it timer, offers, and mission report debrief.
+  - `src/renderer/src/features/mad-link/` — optional shared folder link settings and web paste import modal.
+  - `src/renderer/src/features/still-known/` — _What you still know_ delayed-recall proof page.
+  - `src/renderer/src/features/study/` — local-only delayed recall comparison runner and blind export.
 
 ## Adding or Changing an IPC Endpoint
 

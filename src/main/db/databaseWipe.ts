@@ -20,7 +20,11 @@ export function wipeAllTables(db: Database.Database, pendingWipeAccountId: strin
       ${CREATE_LOGS_PERMANENT_TRIGGER}
       DELETE FROM daily_goals;
       DELETE FROM horizon_goals;
-      DELETE FROM learning_tracks;
+      DELETE FROM learning_items;
+      DELETE FROM learning_questions;
+      DELETE FROM learning_reviews;
+      DELETE FROM learning_offers;
+      DELETE FROM studies;
       DELETE FROM group_colors;
       DELETE FROM purged_records;
       DELETE FROM sync_state WHERE key <> 'cloud_backup';

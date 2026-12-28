@@ -3,6 +3,7 @@ import type { SyncDirtyTargets, SyncTarget } from '@shared/types/sync'
 export class DirtySet {
   public readonly logDates: Set<string>
   public readonly goalDates: Set<string>
+  public readonly reviewDates: Set<string>
   public settings: boolean
   public purged: boolean
   public learning: boolean
@@ -11,6 +12,7 @@ export class DirtySet {
   constructor(source?: DirtySet) {
     this.logDates = new Set(source?.logDates)
     this.goalDates = new Set(source?.goalDates)
+    this.reviewDates = new Set(source?.reviewDates)
     this.settings = source?.settings ?? false
     this.purged = source?.purged ?? false
     this.learning = source?.learning ?? false
@@ -20,6 +22,7 @@ export class DirtySet {
   public add(target: SyncTarget): void {
     target.logDates?.forEach((d) => this.logDates.add(d))
     target.goalDates?.forEach((d) => this.goalDates.add(d))
+    target.reviewDates?.forEach((d) => this.reviewDates.add(d))
     if (target.syncSettings) this.settings = true
     if (target.syncPurged) this.purged = true
     if (target.syncLearning) this.learning = true
@@ -29,6 +32,7 @@ export class DirtySet {
   public clear(): void {
     this.logDates.clear()
     this.goalDates.clear()
+    this.reviewDates.clear()
     this.settings = false
     this.purged = false
     this.learning = false
@@ -39,6 +43,7 @@ export class DirtySet {
     return {
       logDates: Array.from(this.logDates),
       goalDates: Array.from(this.goalDates),
+      reviewDates: Array.from(this.reviewDates),
       syncSettings: this.settings,
       syncPurged: this.purged,
       syncLearning: this.learning,

@@ -7,7 +7,7 @@ import type { ReminderScheduler } from '../scheduler/scheduler'
 import type { RemoteFileInfo, SyncStorageProvider } from './SyncStorageProvider'
 import type { SyncContext } from './entities/SyncContext'
 import { goalsEntity, logsEntity, syncDatedEntity } from './entities/datedFileSync'
-import { syncLearningTracks } from './entities/learningSync'
+import { syncLearningBundle, syncLearningReviews } from './entities/learningSync'
 import { syncHorizonGoals } from './entities/horizonGoalsSync'
 import { syncPurgedRecords } from './entities/purgedSync'
 import { syncSettingsFile } from './entities/settingsSync'
@@ -203,6 +203,7 @@ export class SyncEngine {
     const isIncremental = Boolean(options?.incremental) && !this.needsFullSync
     let logDatesToSync: string[] = []
     let goalDatesToSync: string[] = []
+    let reviewMonthsToSync: string[] = []
     let syncSettings = true
     let syncPurged = true
     let syncLearning = true
@@ -217,6 +218,7 @@ export class SyncEngine {
       this.dirty.clear()
       logDatesToSync = snapshot.logDates
       goalDatesToSync = snapshot.goalDates
+      reviewMonthsToSync = snapshot.reviewDates ?? []
       syncSettings = snapshot.syncSettings
       syncPurged = snapshot.syncPurged
       syncLearning = snapshot.syncLearning
@@ -317,16 +319,24 @@ export class SyncEngine {
       const horizonResult = await syncHorizonGoals(ctx, shouldSyncHorizonGoals)
 
       this.checkSyncActive(syncId)
-      const learningResult = await syncLearningTracks(ctx, syncLearning)
+      const learningResult = await syncLearningBundle(ctx, syncLearning)
 
       this.checkSyncActive(syncId)
       const goalsResult = await syncDatedEntity(ctx, goalsEntity, goalDatesToSync)
       await horizonResult.relink()
-      await learningResult.relink()
       const dedupedDates = await this.dataManager.removeDuplicateRevisions()
       if (dedupedDates.length > 0) {
         this.dirty.add({ goalDates: dedupedDates })
         this.hasPendingSync = true // upload the removals right after this run
+      }
+
+      this.checkSyncActive(syncId)
+      const reviewsResult = await syncLearningReviews(ctx, reviewMonthsToSync)
+      const affectedItems = [
+        ...new Set([...learningResult.affectedItemIds, ...reviewsResult.affectedItemIds])
+      ]
+      if (affectedItems.length > 0) {
+        this.dataManager.learningRepo.recomputeItems(affectedItems)
       }
 
       this.checkSyncActive(syncId)
@@ -350,21 +360,23 @@ export class SyncEngine {
       this.saveManifest(accountId, localManifest)
 
       const changedGoalDates = [...new Set([...goalsResult.changedDates, ...dedupedDates])]
+      const hasLearningChanges = learningResult.changed || reviewsResult.changed
       const hasLocalChanges =
         logsResult.changed ||
         goalsResult.changed ||
         dedupedDates.length > 0 ||
         purgedChanged ||
         horizonResult.changed ||
-        learningResult.changed ||
+        hasLearningChanges ||
         settingsChanged
       if (hasLocalChanges) {
         this.onDataUpdated?.({
           logDates: logsResult.changedDates.length > 0 ? logsResult.changedDates : undefined,
           goalDates: changedGoalDates.length > 0 ? changedGoalDates : undefined,
+          reviewDates: reviewsResult.changed ? reviewMonthsToSync : undefined,
           syncPurged: purgedChanged || undefined,
           syncHorizonGoals: horizonResult.changed || undefined,
-          syncLearning: learningResult.changed || undefined,
+          syncLearning: hasLearningChanges || undefined,
           syncSettings: settingsChanged || undefined
         })
       }
@@ -379,6 +391,7 @@ export class SyncEngine {
         this.dirty.add({
           logDates: logDatesToSync,
           goalDates: goalDatesToSync,
+          reviewDates: reviewMonthsToSync,
           syncSettings,
           syncPurged,
           syncLearning,

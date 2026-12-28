@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef } from 'react'
 import {
   DEFAULT_DAILY_FOCUS_TARGET_MINUTES,
+  DEFAULT_RECALL_MINUTES_PER_DAY,
   DEFAULT_SESSION_MINUTES,
   type AppSettings,
   type ThemeMode
@@ -11,6 +12,7 @@ import { useToast } from '@/lib/useToast'
 interface SavedSettingsSnapshot {
   interval: number
   dailyFocusTarget: number
+  recallMinutesPerDay: number
   openAtLogin: boolean
   showWidget: boolean
   theme: ThemeMode
@@ -31,6 +33,8 @@ export interface UseSettingsFormResult {
   setInterval: (value: number) => void
   dailyFocusTarget: number
   setDailyFocusTarget: (value: number) => void
+  recallMinutesPerDay: number
+  setRecallMinutesPerDay: (value: number) => void
   openAtLogin: boolean
   setOpenAtLogin: (value: boolean) => void
   showWidget: boolean
@@ -49,6 +53,7 @@ export function useSettingsForm({
 
   const [interval, setInterval_] = useState(DEFAULT_SESSION_MINUTES)
   const [dailyFocusTarget, setDailyFocusTarget] = useState(DEFAULT_DAILY_FOCUS_TARGET_MINUTES)
+  const [recallMinutesPerDay, setRecallMinutesPerDay] = useState(DEFAULT_RECALL_MINUTES_PER_DAY)
   const [openAtLogin, setOpenAtLogin] = useState(true)
   const [showWidget, setShowWidget] = useState(true)
   const [autoCheckUpdates, setAutoCheckUpdates] = useState(true)
@@ -89,6 +94,10 @@ export function useSettingsForm({
           typeof settings.dailyFocusTargetMinutes === 'number'
             ? settings.dailyFocusTargetMinutes
             : 480
+        const loadedRecallMinutes =
+          typeof settings.recallMinutesPerDay === 'number'
+            ? settings.recallMinutesPerDay
+            : DEFAULT_RECALL_MINUTES_PER_DAY
         const loadedOpen = settings.openAtLogin ?? true
         const loadedShowWidget = settings.showWidget !== false
         const loadedTheme = settings.theme || 'system'
@@ -97,6 +106,7 @@ export function useSettingsForm({
 
         setInterval_(loadedInterval)
         setDailyFocusTarget(loadedDailyTarget)
+        setRecallMinutesPerDay(loadedRecallMinutes)
         setOpenAtLogin(loadedOpen)
         setShowWidget(loadedShowWidget)
         setAutoCheckUpdates(loadedAutoCheck)
@@ -107,6 +117,7 @@ export function useSettingsForm({
         lastSavedSettingsRef.current = {
           interval: loadedInterval,
           dailyFocusTarget: loadedDailyTarget,
+          recallMinutesPerDay: loadedRecallMinutes,
           openAtLogin: loadedOpen,
           showWidget: loadedShowWidget,
           theme: loadedTheme,
@@ -141,6 +152,12 @@ export function useSettingsForm({
         ) {
           setDailyFocusTarget(latest.dailyFocusTargetMinutes)
         }
+        if (
+          typeof latest.recallMinutesPerDay === 'number' &&
+          pending.recallMinutesPerDay === undefined
+        ) {
+          setRecallMinutesPerDay(latest.recallMinutesPerDay)
+        }
         if (typeof latest.openAtLogin === 'boolean') setOpenAtLogin(latest.openAtLogin)
         if (typeof latest.showWidget === 'boolean') setShowWidget(latest.showWidget)
         if (typeof latest.autoCheckUpdates === 'boolean')
@@ -161,6 +178,10 @@ export function useSettingsForm({
               typeof latest.dailyFocusTargetMinutes === 'number'
                 ? latest.dailyFocusTargetMinutes
                 : lastSavedSettingsRef.current.dailyFocusTarget,
+            recallMinutesPerDay:
+              typeof latest.recallMinutesPerDay === 'number'
+                ? latest.recallMinutesPerDay
+                : lastSavedSettingsRef.current.recallMinutesPerDay,
             openAtLogin:
               typeof latest.openAtLogin === 'boolean'
                 ? latest.openAtLogin
@@ -196,6 +217,7 @@ export function useSettingsForm({
     const isDifferent =
       last.interval !== interval ||
       last.dailyFocusTarget !== dailyFocusTarget ||
+      last.recallMinutesPerDay !== recallMinutesPerDay ||
       last.openAtLogin !== openAtLogin ||
       last.showWidget !== showWidget ||
       last.theme !== theme ||
@@ -214,6 +236,7 @@ export function useSettingsForm({
     lastSavedSettingsRef.current = {
       interval,
       dailyFocusTarget,
+      recallMinutesPerDay,
       openAtLogin,
       showWidget,
       theme,
@@ -228,6 +251,8 @@ export function useSettingsForm({
     const patch = pendingPatchRef.current
     if (last.interval !== interval) patch.sessionDurationMinutes = interval
     if (last.dailyFocusTarget !== dailyFocusTarget) patch.dailyFocusTargetMinutes = dailyFocusTarget
+    if (last.recallMinutesPerDay !== recallMinutesPerDay)
+      patch.recallMinutesPerDay = recallMinutesPerDay
     if (last.openAtLogin !== openAtLogin) patch.openAtLogin = openAtLogin
     if (last.showWidget !== showWidget) patch.showWidget = showWidget
     if (last.theme !== theme) patch.theme = theme
@@ -261,6 +286,7 @@ export function useSettingsForm({
   }, [
     interval,
     dailyFocusTarget,
+    recallMinutesPerDay,
     openAtLogin,
     showWidget,
     theme,
@@ -277,6 +303,8 @@ export function useSettingsForm({
     setInterval: setInterval_,
     dailyFocusTarget,
     setDailyFocusTarget,
+    recallMinutesPerDay,
+    setRecallMinutesPerDay,
     openAtLogin,
     setOpenAtLogin,
     showWidget,

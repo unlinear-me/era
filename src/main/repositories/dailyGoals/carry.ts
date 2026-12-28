@@ -83,8 +83,8 @@ export function carryGoals(
         groupColor: orig.groupColor,
         sortOrder: currentMaxSort,
         updatedAt: now,
-        learningTrackId: orig.learningTrackId,
-        learningStage: orig.learningStage,
+        recallTopicId: orig.recallTopicId,
+        recallTaskKind: orig.recallTaskKind,
         horizonGoalId: orig.horizonGoalId,
         goalType:
           orig.groupTag?.trim().toLowerCase() === 'learning' || orig.goalType === 'learning'
@@ -161,8 +161,8 @@ export function reopenGoal(
     groupColor: source.groupColor,
     sortOrder: nextBoardSortOrder(ctx.stmts),
     updatedAt: now,
-    learningTrackId: source.learningTrackId,
-    learningStage: source.learningStage,
+    recallTopicId: source.recallTopicId,
+    recallTaskKind: source.recallTaskKind,
     horizonGoalId: source.horizonGoalId,
     goalType: source.goalType
   }

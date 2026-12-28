@@ -6,7 +6,7 @@ import { cancelStart, requestStart } from '../context/startRequests'
 import { toUpdatePayload } from '../lib/taskEdit'
 import { formatDeadlineBadge } from '../lib/utils'
 import { calculateFractionalSortOrders, rebalanceGoals } from '../components/goals/fractionalIndex'
-import { evaluateAmbiguity } from '../lib/ambiguityClassifier'
+import { evaluateAmbiguity, needsAmbiguityCheck } from '../lib/ambiguityClassifier'
 
 export interface AmbiguityGateConfig {
   isOpen: boolean
@@ -292,20 +292,22 @@ export function useGoalOperations({
 
   const handlePromoteGoal = useCallback(
     async (goal: Task): Promise<void> => {
-      const evalResult = evaluateAmbiguity(goal.title)
-      if (evalResult.isVague) {
-        openAmbiguityGate({
-          initialTitle: goal.title,
-          feedback: evalResult.feedback,
-          onRefineAndStart: async (refinedTitle: string) => {
-            const refinedGoal: Task = { ...goal, title: refinedTitle }
-            await proceedPromoteGoal(refinedGoal)
-          },
-          onKeepInPlanned: () => {
-            // Retains task in planned column without penalty
-          }
-        })
-        return
+      if (needsAmbiguityCheck(goal)) {
+        const evalResult = evaluateAmbiguity(goal.title)
+        if (evalResult.isVague) {
+          openAmbiguityGate({
+            initialTitle: goal.title,
+            feedback: evalResult.feedback,
+            onRefineAndStart: async (refinedTitle: string) => {
+              const refinedGoal: Task = { ...goal, title: refinedTitle }
+              await proceedPromoteGoal(refinedGoal)
+            },
+            onKeepInPlanned: () => {
+              // Retains task in planned column without penalty
+            }
+          })
+          return
+        }
       }
 
       await proceedPromoteGoal(goal)
@@ -467,6 +469,10 @@ export function useGoalOperations({
 
   // Reopening starts a focus block on the task, so its title gets the same check as a promotion
   const handleReopenGoal = async (goal: Task): Promise<void> => {
+    if (!needsAmbiguityCheck(goal)) {
+      await proceedReopenGoal(goal)
+      return
+    }
     const evalResult = evaluateAmbiguity(goal.title)
     if (!evalResult.isVague) {
       await proceedReopenGoal(goal)

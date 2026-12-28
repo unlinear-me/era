@@ -155,7 +155,7 @@ test.describe('restoring a backup', () => {
   }
 
   test('shows what comes back before it does', async ({ era }) => {
-    const counts = { tasks: 1, logs: 2, learningTracks: 0 }
+    const counts = { tasks: 1, logs: 2, learningItems: 0, horizonGoals: 0 }
     const dialog = await choose(era, { success: true, counts })
     await expect(dialog.getByRole('listitem')).toHaveText(['1 task', '2 activity logs'])
     expect(await calls(era, IpcChannels.DriveBackupRecover)).toEqual([])
@@ -167,7 +167,7 @@ test.describe('restoring a backup', () => {
   })
 
   test('cannot be started when nothing is missing', async ({ era }) => {
-    const counts = { tasks: 0, logs: 0, learningTracks: 0 }
+    const counts = { tasks: 0, logs: 0, learningItems: 0, horizonGoals: 0 }
     const dialog = await choose(era, { success: true, counts })
     await expect(dialog.getByText('Nothing is missing.')).toBeVisible()
     await expect(dialog.getByRole('button', { name: 'Restore' })).toBeDisabled()

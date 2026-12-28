@@ -15,7 +15,16 @@ export type SnapshotWorkerResult =
   { ok: true; dataHash: string; isEmpty: boolean } | { ok: false; message: string }
 
 const DEVICE_SETTINGS = ['driveRefreshToken', 'syncProvider']
-const DATA_TABLES = ['learning_tracks', 'horizon_goals', 'daily_goals', 'logs', 'group_colors']
+const DATA_TABLES = [
+  'learning_items',
+  'learning_questions',
+  'learning_reviews',
+  'learning_offers',
+  'horizon_goals',
+  'daily_goals',
+  'logs',
+  'group_colors'
+]
 
 function prepare(file: string): { dataHash: string; isEmpty: boolean } {
   const db = new Database(file)

@@ -1,7 +1,7 @@
 import type { Task } from '@shared/types/task'
 import { getPreferredGroupColor } from '@/lib/groupTheme'
 import { assignGroup } from '@/lib/taskEdit'
-import { evaluateAmbiguity } from '@/lib/ambiguityClassifier'
+import { evaluateAmbiguity, needsAmbiguityCheck } from '@/lib/ambiguityClassifier'
 import type { ColumnId, DragState, GroupHoverTarget, HoverTarget } from '../types'
 import { COLUMNS } from '../types'
 import { calculateFractionalSortOrders, rebalanceGoals } from '../fractionalIndex'
@@ -122,7 +122,12 @@ async function dropCard(ctx: DropContext): Promise<void> {
     completedAt: completedAtFor(dragged, status, new Date().toISOString())
   }
 
-  if (status === 'in_progress' && dragged.status !== 'in_progress' && ctx.interceptAmbiguity) {
+  if (
+    status === 'in_progress' &&
+    dragged.status !== 'in_progress' &&
+    needsAmbiguityCheck(dragged) &&
+    ctx.interceptAmbiguity
+  ) {
     const evalResult = evaluateAmbiguity(dragged.title)
     if (evalResult.isVague) {
       ctx.interceptAmbiguity(
@@ -181,7 +186,8 @@ async function dropSelection(ctx: DropContext, goalsToMove: Task[]): Promise<voi
   const now = new Date().toISOString()
   if (status === 'in_progress' && ctx.interceptAmbiguity) {
     const firstVague = goalsToMove.find(
-      (g) => g.status !== 'in_progress' && evaluateAmbiguity(g.title).isVague
+      (g) =>
+        g.status !== 'in_progress' && needsAmbiguityCheck(g) && evaluateAmbiguity(g.title).isVague
     )
     if (firstVague) {
       const evalResult = evaluateAmbiguity(firstVague.title)
