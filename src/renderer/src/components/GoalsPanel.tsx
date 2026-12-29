@@ -334,6 +334,7 @@ function GoalsPanelComponent({
           cancelEdit,
           setContextMenu,
           moveGoal,
+          onUpdateGoal: onUpdateDailyGoal,
           onCarryToToday: handleCarryToToday,
           onRescheduleGoal: handleRescheduleGoal,
           shouldIgnoreCardClick

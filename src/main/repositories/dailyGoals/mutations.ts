@@ -1,6 +1,6 @@
 import type Database from 'better-sqlite3'
 import { randomUUID } from 'crypto'
-import { type Task, type GoalType } from '@shared/types/task'
+import { type Task, type GoalType, type TaskTier, isTaskTier } from '@shared/types/task'
 import { parseLocalDate } from '@shared/date'
 import { lifecycleTime, shouldIncomingOverwrite, type SyncApplyResult } from '../../sync/syncUtils'
 import { mapGoalRow } from '../goalRow'
@@ -98,7 +98,10 @@ export function addGoal(
   recallTaskKind?: Task['recallTaskKind'],
   goalType?: GoalType,
   id?: string,
-  horizonGoalId?: string
+  horizonGoalId?: string,
+  badVersion?: string,
+  worstVersion?: string,
+  activeTier?: TaskTier
 ): Task {
   assertValidDate(date)
   const trimmedTitle = title.trim()
@@ -130,6 +133,9 @@ export function addGoal(
     recallTopicId: recallTopicId?.trim() || undefined,
     recallTaskKind,
     horizonGoalId: horizonGoalId?.trim() || undefined,
+    badVersion: badVersion?.trim() || undefined,
+    worstVersion: worstVersion?.trim() || undefined,
+    activeTier: isTaskTier(activeTier) ? activeTier : undefined,
     goalType:
       groupTag?.trim().toLowerCase() === 'learning' || goalType === 'learning' ? 'learning' : 'work'
   }
@@ -199,6 +205,18 @@ function mergeEdit(
       goal.horizonGoalId !== undefined
         ? goal.horizonGoalId?.trim() || undefined
         : existing?.horizonGoalId,
+    badVersion:
+      goal.badVersion !== undefined ? goal.badVersion?.trim() || undefined : existing?.badVersion,
+    worstVersion:
+      goal.worstVersion !== undefined
+        ? goal.worstVersion?.trim() || undefined
+        : existing?.worstVersion,
+    activeTier:
+      goal.activeTier !== undefined
+        ? isTaskTier(goal.activeTier)
+          ? goal.activeTier
+          : undefined
+        : existing?.activeTier,
     goalType:
       groupTag?.toLowerCase() === 'learning' || (goal.goalType ?? existing?.goalType) === 'learning'
         ? 'learning'

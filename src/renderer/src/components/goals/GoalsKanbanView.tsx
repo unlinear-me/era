@@ -32,7 +32,8 @@ export interface GoalsKanbanViewProps {
     groupTag?: string,
     groupColor?: string,
     status?: Task['status'],
-    goalType?: GoalType
+    goalType?: GoalType,
+    fallbacks?: { badVersion?: string; worstVersion?: string }
   ) => Promise<void>
   triggerAdd?: number
   shortcutLabel: string
@@ -107,6 +108,7 @@ export interface GoalsKanbanViewProps {
   cancelEdit?: () => void
   setContextMenu?: (menu: { goal: Task; x: number; y: number } | null) => void
   moveGoal?: (goal: Task, newStatus: Task['status']) => Promise<void>
+  onUpdateGoal?: (goal: Task) => Promise<void>
   onCarryToToday?: (goal: Task) => Promise<void>
   onRescheduleGoal?: (goal: Task, deadline?: string) => Promise<void>
   shouldIgnoreCardClick?: () => boolean
@@ -153,6 +155,7 @@ export function GoalsKanbanView(props: GoalsKanbanViewProps): React.JSX.Element 
   const cancelEdit = props.cancelEdit ?? parentCtx?.cancelEdit ?? NOOP
   const setContextMenu = props.setContextMenu ?? parentCtx?.setContextMenu ?? NOOP
   const moveGoal = props.moveGoal ?? parentCtx?.moveGoal ?? ASYNC_NOOP
+  const onUpdateGoal = props.onUpdateGoal ?? parentCtx?.onUpdateGoal ?? ASYNC_NOOP
   const onCarryToToday = props.onCarryToToday ?? parentCtx?.onCarryToToday
   const onRescheduleGoal = props.onRescheduleGoal ?? parentCtx?.onRescheduleGoal
   const shouldIgnoreCardClick = props.shouldIgnoreCardClick ?? parentCtx?.shouldIgnoreCardClick
@@ -218,6 +221,7 @@ export function GoalsKanbanView(props: GoalsKanbanViewProps): React.JSX.Element 
       cancelEdit,
       setContextMenu,
       moveGoal,
+      onUpdateGoal,
       onCarryToToday,
       onRescheduleGoal,
       shouldIgnoreCardClick
@@ -243,6 +247,7 @@ export function GoalsKanbanView(props: GoalsKanbanViewProps): React.JSX.Element 
       cancelEdit,
       setContextMenu,
       moveGoal,
+      onUpdateGoal,
       onCarryToToday,
       onRescheduleGoal,
       shouldIgnoreCardClick

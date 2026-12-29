@@ -39,6 +39,8 @@ interface FormValues {
   groupTag: string
   groupColor: string
   isLearning: boolean
+  badVersion: string
+  worstVersion: string
 }
 
 const EMPTY_GROUPS: { tag: string; color?: string }[] = []
@@ -58,7 +60,9 @@ function toFormValues(data?: Partial<TaskEditData>): FormValues {
       (data?.groupTag
         ? getPreferredGroupColor(data.groupTag)
         : getRandomUnusedColor(Object.values(getSavedGroupColors()))),
-    isLearning: data?.goalType === 'learning' || isLearningTag(data?.groupTag)
+    isLearning: data?.goalType === 'learning' || isLearningTag(data?.groupTag),
+    badVersion: data?.badVersion ?? '',
+    worstVersion: data?.worstVersion ?? ''
   }
 }
 
@@ -69,7 +73,9 @@ function hasChanges(a: FormValues, b: FormValues): boolean {
     a.dueDate !== b.dueDate ||
     a.dueTime !== b.dueTime ||
     a.groupTag.trim() !== b.groupTag.trim() ||
-    a.isLearning !== b.isLearning
+    a.isLearning !== b.isLearning ||
+    a.badVersion.trim() !== b.badVersion.trim() ||
+    a.worstVersion.trim() !== b.worstVersion.trim()
   )
 }
 
@@ -161,6 +167,9 @@ export function AddTaskCard({
   const [initial, setInitial] = useState(() => toFormValues(initialData))
   const [values, setValues] = useState(initial)
   const [popover, setPopover] = useState<'due' | 'group' | null>(null)
+  const [showTiers, setShowTiers] = useState(() =>
+    Boolean(initialData?.badVersion?.trim() || initialData?.worstVersion?.trim())
+  )
   const [isConfirmingDiscard, setIsConfirmingDiscard] = useState(false)
   const [isSaving, setIsSaving] = useState(false)
   const [saveFailed, setSaveFailed] = useState(false)
@@ -263,7 +272,9 @@ export function AddTaskCard({
         deadline,
         groupTag: groupTag || undefined,
         groupColor: groupTag ? groupColor : undefined,
-        goalType
+        goalType,
+        badVersion: values.badVersion.trim() || undefined,
+        worstVersion: values.worstVersion.trim() || undefined
       })
     } catch (err) {
       console.error('AddTaskCard: failed to save task:', err)
@@ -277,6 +288,7 @@ export function AddTaskCard({
       const empty = toFormValues()
       setInitial(empty)
       setValues(empty)
+      setShowTiers(false)
       titleRef.current?.focus()
     } else {
       close()
@@ -353,6 +365,33 @@ export function AddTaskCard({
           className="custom-scrollbar mt-1.5 block max-h-40 w-full resize-none bg-transparent text-[14px] leading-relaxed text-foreground outline-none field-sizing-content placeholder:text-muted-foreground"
         />
 
+        {showTiers && (
+          <div className="mt-2.5 grid gap-2 rounded-lg border border-border/60 bg-surface/50 p-2.5 sm:grid-cols-2">
+            <label className="block space-y-1">
+              <span className="text-[11px] font-medium text-muted-foreground">Bad day version</span>
+              <input
+                type="text"
+                value={values.badVersion}
+                onChange={(e) => update({ badVersion: e.target.value })}
+                placeholder="e.g., 10 min home workout"
+                className="w-full rounded-md border border-input bg-card px-2.5 py-1.5 text-[13px] text-foreground outline-none placeholder:text-muted-foreground/70 focus:border-ring"
+              />
+            </label>
+            <label className="block space-y-1">
+              <span className="text-[11px] font-medium text-muted-foreground">
+                Worst day version
+              </span>
+              <input
+                type="text"
+                value={values.worstVersion}
+                onChange={(e) => update({ worstVersion: e.target.value })}
+                placeholder="e.g., 2 min stretch or put on shoes"
+                className="w-full rounded-md border border-input bg-card px-2.5 py-1.5 text-[13px] text-foreground outline-none placeholder:text-muted-foreground/70 focus:border-ring"
+              />
+            </label>
+          </div>
+        )}
+
         {saveFailed && (
           <p role="alert" className="mt-2 text-[13px] text-destructive">
             The task was not saved. Try again.
@@ -411,6 +450,14 @@ export function AddTaskCard({
               pressed={isLearning}
               title="Revise on day 1, 7 and 30 after finishing (Ctrl+L)"
               onClick={toggleLearning}
+            />
+            <PropertyButton
+              icon="horizons"
+              label="3 versions"
+              isSet={Boolean(values.badVersion.trim() || values.worstVersion.trim())}
+              pressed={showTiers}
+              title="Add Bad day and Worst day fallback versions (avoid All-or-Nothing quitting)"
+              onClick={() => setShowTiers((v) => !v)}
             />
           </div>
 

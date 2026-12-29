@@ -27,6 +27,7 @@ export interface TodayTabViewProps {
   triggerAdd: number
   onResetTriggerAdd: () => void
   onPromoteGoal: (goal: Task) => Promise<void>
+  onFocusOnly?: (keepGoal: Task) => Promise<void>
   onOpenPlanner: () => void
   onUpdateGoal: (goal: Task) => Promise<void>
   onDeleteGoal: (goal: Task) => Promise<void>
@@ -37,7 +38,8 @@ export interface TodayTabViewProps {
     groupTag?: string,
     groupColor?: string,
     status?: Task['status'],
-    goalType?: GoalType
+    goalType?: GoalType,
+    fallbacks?: { badVersion?: string; worstVersion?: string }
   ) => Promise<void>
 }
 
@@ -51,6 +53,8 @@ export function TodayTabView(p: TodayTabViewProps): React.JSX.Element {
         nextGoal={p.activeTodayGoals[0] ?? p.plannedTodayGoals[0]}
         sessionMinutes={p.interval}
         onStartGoal={p.onPromoteGoal}
+        onUpdateGoal={p.onUpdateGoal}
+        onFocusOnly={p.onFocusOnly}
         onOpenPlanner={p.onOpenPlanner}
       />
       <DayRibbon logs={p.logs} goals={p.dueGoals} />

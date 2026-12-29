@@ -39,8 +39,10 @@ export interface UseGoalOperationsResult {
     groupTag?: string,
     groupColor?: string,
     status?: Task['status'],
-    goalType?: GoalType
+    goalType?: GoalType,
+    fallbacks?: { badVersion?: string; worstVersion?: string }
   ) => Promise<void>
+  handleFocusOnly: (keepGoal: Task) => Promise<void>
   handleUpdateGoal: (goal: Task) => Promise<void>
   handleUpdateGoals: (goals: Task[]) => Promise<void>
   handlePromoteGoal: (goal: Task) => Promise<void>
@@ -102,7 +104,8 @@ export function useGoalOperations({
       groupTag?: string,
       groupColor?: string,
       status: Task['status'] = 'planned',
-      goalType?: GoalType
+      goalType?: GoalType,
+      fallbacks?: { badVersion?: string; worstVersion?: string }
     ): Promise<void> => {
       const today = getTodayStr()
       const cleanTag = groupTag?.trim()
@@ -120,7 +123,9 @@ export function useGoalOperations({
         groupTag: cleanTag,
         groupColor,
         status,
-        goalType: resolvedGoalType
+        goalType: resolvedGoalType,
+        badVersion: fallbacks?.badVersion,
+        worstVersion: fallbacks?.worstVersion
       })
       if (addedGoal) {
         if (addedGoal.status === 'in_progress') requestStart(addedGoal.id)
@@ -149,7 +154,8 @@ export function useGoalOperations({
       groupTag?: string,
       groupColor?: string,
       status: Task['status'] = 'planned',
-      goalType?: GoalType
+      goalType?: GoalType,
+      fallbacks?: { badVersion?: string; worstVersion?: string }
     ): Promise<void> => {
       if (status === 'in_progress') {
         const evalResult = evaluateAmbiguity(title)
@@ -165,18 +171,28 @@ export function useGoalOperations({
                 groupTag,
                 groupColor,
                 'in_progress',
-                goalType
+                goalType,
+                fallbacks
               )
             },
             onKeepInPlanned: async () => {
-              await proceedAddGoal(title, deadline, note, groupTag, groupColor, 'planned', goalType)
+              await proceedAddGoal(
+                title,
+                deadline,
+                note,
+                groupTag,
+                groupColor,
+                'planned',
+                goalType,
+                fallbacks
+              )
             }
           })
           return
         }
       }
 
-      await proceedAddGoal(title, deadline, note, groupTag, groupColor, status, goalType)
+      await proceedAddGoal(title, deadline, note, groupTag, groupColor, status, goalType, fallbacks)
     },
     [proceedAddGoal, openAmbiguityGate]
   )
@@ -495,8 +511,25 @@ export function useGoalOperations({
   const handleNavigateToToday = useCallback(() => setTab('today'), [setTab])
   const handleOpenPlanner = useCallback(() => setTab('goals'), [setTab])
 
+  const handleFocusOnly = useCallback(
+    async (keepGoal: Task): Promise<void> => {
+      const others = todayGoals.filter(
+        (g) => g.status === 'in_progress' && g.id !== keepGoal.id && !g.deletedAt
+      )
+      if (others.length === 0) return
+      const now = new Date().toISOString()
+      await handleUpdateGoals(others.map((g) => ({ ...g, status: 'planned', updatedAt: now })))
+      toast.success(
+        `Focused on "${keepGoal.title}". Moved ${others.length} other ${others.length === 1 ? 'task' : 'tasks'} back to Planned.`,
+        'Single-task mode'
+      )
+    },
+    [todayGoals, handleUpdateGoals, toast]
+  )
+
   return {
     handleAddGoal,
+    handleFocusOnly,
     handleUpdateGoal,
     handleUpdateGoals,
     handlePromoteGoal,

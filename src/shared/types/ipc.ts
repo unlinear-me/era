@@ -107,5 +107,8 @@ export enum IpcChannels {
   GetStudyQuiz = 'study:get-quiz',
   SubmitStudyAnswer = 'study:submit-answer',
   PreviewStudyExport = 'study:preview-export',
-  ExportStudy = 'study:export'
+  ExportStudy = 'study:export',
+  ListConditioning = 'conditioning:list',
+  AddConditioning = 'conditioning:add',
+  DeleteConditioning = 'conditioning:delete'
 }

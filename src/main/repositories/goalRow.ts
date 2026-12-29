@@ -25,6 +25,9 @@ export function mapGoalRow(r: Task & { sortOrder: number | null }): Task {
     recallTopicId: r.recallTopicId ?? undefined,
     recallTaskKind: r.recallTaskKind ?? undefined,
     horizonGoalId: r.horizonGoalId ?? undefined,
+    badVersion: r.badVersion ?? undefined,
+    worstVersion: r.worstVersion ?? undefined,
+    activeTier: r.activeTier ?? undefined,
     goalType:
       r.groupTag?.trim().toLowerCase() === 'learning' || r.goalType === 'learning'
         ? 'learning'

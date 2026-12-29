@@ -1,5 +1,5 @@
 import { createContext, useContext, type ReactNode } from 'react'
-import { type Task, type GoalType } from '@shared/types/task'
+import { type Task, type GoalType, type TaskTier } from '@shared/types/task'
 import { type ColumnId, type DragState, type HoverTarget, type GroupHoverTarget } from './types'
 import type { ExistingGroup } from './hooks/useGoalsOrganize'
 
@@ -39,11 +39,15 @@ export interface GoalsContextType {
       groupTag?: string
       groupColor?: string
       goalType?: GoalType
+      badVersion?: string
+      worstVersion?: string
+      activeTier?: TaskTier
     }
   ) => Promise<void>
   cancelEdit: () => void
   setContextMenu: (menu: { goal: Task; x: number; y: number } | null) => void
   moveGoal: (goal: Task, newStatus: Task['status']) => Promise<void>
+  onUpdateGoal: (goal: Task) => Promise<void>
   onCarryToToday?: (goal: Task) => Promise<void>
   onRescheduleGoal?: (goal: Task, deadline?: string) => Promise<void>
   shouldIgnoreCardClick?: () => boolean

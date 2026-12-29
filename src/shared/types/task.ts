@@ -40,7 +40,34 @@ export function isGroupColorId(value: unknown): value is GroupColorId {
 
 export const DEFAULT_SORT_ORDER = 1000000000
 
-export type GoalType = 'work' | 'learning'
+export const GOAL_TYPE_VALUES = ['work', 'learning'] as const
+export type GoalType = (typeof GOAL_TYPE_VALUES)[number]
+
+export const TASK_TIERS = ['ideal', 'bad', 'worst'] as const
+export type TaskTier = (typeof TASK_TIERS)[number]
+
+export const TASK_TIER_LABELS: Record<TaskTier, string> = {
+  ideal: 'Ideal',
+  bad: 'Bad day',
+  worst: 'Worst day'
+}
+
+export function isTaskTier(value: unknown): value is TaskTier {
+  return typeof value === 'string' && (TASK_TIERS as readonly string[]).includes(value)
+}
+
+export function hasTaskFallbacks(task: { badVersion?: string; worstVersion?: string }): boolean {
+  return Boolean(task.badVersion?.trim() || task.worstVersion?.trim())
+}
+
+export function getTaskTierTitle(
+  task: { title: string; badVersion?: string; worstVersion?: string; activeTier?: TaskTier },
+  tier: TaskTier = task.activeTier ?? 'ideal'
+): string {
+  if (tier === 'bad' && task.badVersion?.trim()) return task.badVersion.trim()
+  if (tier === 'worst' && task.worstVersion?.trim()) return task.worstVersion.trim()
+  return task.title
+}
 
 export type Task = {
   id: string
@@ -68,6 +95,12 @@ export type Task = {
   recallTaskKind?: RecallTaskKind
   /** Optional link to a higher-horizon goal (`week`, `month`, `year`, `decade`, `life`). */
   horizonGoalId?: string
+  /** Optional smaller fallback for low-energy / bad days (All-or-Nothing antidote). */
+  badVersion?: string
+  /** Optional smallest possible step for worst days (All-or-Nothing antidote). */
+  worstVersion?: string
+  /** Which version of the task is active or was completed (`ideal` when omitted). */
+  activeTier?: TaskTier
   /** Derived when the board is read, never stored. */
   postponedCount?: number
 }
@@ -89,6 +122,9 @@ export type AddGoalPayload = {
   recallTopicId?: string
   recallTaskKind?: RecallTaskKind
   horizonGoalId?: string
+  badVersion?: string
+  worstVersion?: string
+  activeTier?: TaskTier
 }
 
 export type UpdateGoalPayload = {

@@ -43,6 +43,7 @@ import { GoalsRepository } from '../repositories/GoalsRepository'
 import { LearningRepository } from '../repositories/LearningRepository'
 import { LearningOffersRepository } from '../repositories/LearningOffersRepository'
 import { HorizonGoalsRepository } from '../repositories/HorizonGoalsRepository'
+import { ConditioningRepository } from '../repositories/ConditioningRepository'
 import { AnalyticsService } from '../services/AnalyticsService'
 import { LearningService } from '../services/LearningService'
 import { StudyService } from '../services/StudyService'
@@ -68,6 +69,7 @@ export class DataManager {
   public learningService!: LearningService
   public studyService!: StudyService
   public horizonGoalsRepo!: HorizonGoalsRepository
+  public conditioningRepo!: ConditioningRepository
 
   private readonly dirty = new DirtyTracker()
   private maintenanceTimeout: NodeJS.Timeout | null = null
@@ -217,6 +219,7 @@ export class DataManager {
       markDirtyGoalDate: (date) => this.dirty.mark({ goalDates: [date] }),
       markDirtyPurged: () => this.dirty.mark({ syncPurged: true })
     })
+    this.conditioningRepo = new ConditioningRepository(this.db)
   }
 
   // --- Settings & Preferences Delegation ---

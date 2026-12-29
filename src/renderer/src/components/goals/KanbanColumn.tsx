@@ -33,7 +33,8 @@ export interface KanbanColumnProps {
     groupTag?: string,
     groupColor?: string,
     status?: Task['status'],
-    goalType?: GoalType
+    goalType?: GoalType,
+    fallbacks?: { badVersion?: string; worstVersion?: string }
   ) => Promise<void>
   children: React.ReactNode
 }
@@ -141,7 +142,16 @@ export function KanbanColumn({
                 }}
                 onCancel={() => setShowAddForm(false)}
                 triggerFocus={triggerAdd}
-                onAdd={async ({ title, note, deadline, groupTag, groupColor, goalType }) => {
+                onAdd={async ({
+                  title,
+                  note,
+                  deadline,
+                  groupTag,
+                  groupColor,
+                  goalType,
+                  badVersion,
+                  worstVersion
+                }) => {
                   await onAddDailyGoal(
                     title,
                     deadline,
@@ -149,7 +159,8 @@ export function KanbanColumn({
                     groupTag,
                     groupColor,
                     'planned',
-                    goalType
+                    goalType,
+                    { badVersion, worstVersion }
                   )
                   setShowAddForm(false)
                 }}

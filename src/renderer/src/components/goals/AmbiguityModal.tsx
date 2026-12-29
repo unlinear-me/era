@@ -138,8 +138,8 @@ export function AmbiguityModal({
               id="ambiguity-modal-body"
               className="text-[12.5px] leading-relaxed text-muted-foreground"
             >
-              The brain drifts into daydreams when a task lacks an immediate physical target. What
-              is the physical next action verifiable in 25–45 minutes?
+              The brain slips into fake victory when a task stays abstract. Ground it in the next
+              physical action verifiable in 25–45 minutes — work for victory, not the daydream.
             </p>
           </div>
         </div>

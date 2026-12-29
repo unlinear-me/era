@@ -1,8 +1,9 @@
 import type React from 'react'
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { type Task, type GoalType } from '@shared/types/task'
+import { type Task, type GoalType, type TaskTier, getTaskTierTitle } from '@shared/types/task'
 import { localDateStr } from '@shared/date'
 import { AddTaskCard } from './AddTaskCard'
+import { TaskTierToggle } from './goals/TaskTierToggle'
 import { Icon } from './ui/icon'
 import { applyTaskEdit, isLearningTask } from '../lib/taskEdit'
 import { useToast } from '../lib/useToast'
@@ -30,7 +31,8 @@ interface DailyGoalsPanelProps {
     groupTag?: string,
     groupColor?: string,
     status?: Task['status'],
-    goalType?: GoalType
+    goalType?: GoalType,
+    fallbacks?: { badVersion?: string; worstVersion?: string }
   ) => Promise<void>
   goalLoggedMinutesMap?: Record<string, number>
   onOpenPlanner?: () => void
@@ -48,6 +50,7 @@ interface TaskRowProps {
   goal: Task
   loggedMinutes?: number
   onToggleDone: (goal: Task) => void
+  onChangeTier?: (goal: Task, tier: TaskTier) => void
   onDelete?: (goal: Task) => void
   onEdit: (goal: Task) => void
 }
@@ -56,10 +59,12 @@ function TaskRow({
   goal,
   loggedMinutes = 0,
   onToggleDone,
+  onChangeTier,
   onDelete,
   onEdit
 }: TaskRowProps): React.JSX.Element {
   const isDone = goal.status === 'done'
+  const displayTitle = getTaskTierTitle(goal)
   const theme = goal.recallTaskKind
     ? getLearningStageTheme(
         goal.recallTaskKind === 'fix' ? 1 : goal.recallTaskKind === 'recall' ? 2 : 3
@@ -99,9 +104,9 @@ function TaskRow({
             isDone ? 'text-muted-foreground line-through' : 'text-foreground',
             goal.status === 'in_progress' && 'font-medium'
           )}
-          title={goal.title}
+          title={displayTitle}
         >
-          {goal.title}
+          {displayTitle}
         </span>
         {!isDone && (goal.deadline || theme || postponed) && (
           <span className="flex shrink-0 items-center gap-3 text-[13px] text-muted-foreground">
@@ -149,6 +154,11 @@ function TaskRow({
           </span>
         )}
       </button>
+
+      <TaskTierToggle
+        task={goal}
+        onChangeTier={onChangeTier ? (tier) => onChangeTier(goal, tier) : undefined}
+      />
 
       {onDelete && (
         <button
@@ -303,7 +313,10 @@ function DailyGoalsPanelComponent({
           deadline: goal.deadline,
           groupTag: goal.groupTag,
           groupColor: goal.groupColor,
-          goalType: isLearningTask(goal) ? 'learning' : 'work'
+          goalType: isLearningTask(goal) ? 'learning' : 'work',
+          badVersion: goal.badVersion,
+          worstVersion: goal.worstVersion,
+          activeTier: goal.activeTier
         }}
         submitLabel="Save"
         onAdd={async (data) => {
@@ -329,6 +342,7 @@ function DailyGoalsPanelComponent({
         goal={goal}
         loggedMinutes={goalLoggedMinutesMap[goal.id] || 0}
         onToggleDone={handleToggleDone}
+        onChangeTier={(g, tier) => void onUpdateGoal({ ...g, activeTier: tier })}
         onDelete={handleDelete}
         onEdit={(g) => setEditingId(g.id)}
       />
@@ -366,7 +380,8 @@ function DailyGoalsPanelComponent({
                   data.groupTag,
                   data.groupColor,
                   'planned',
-                  data.goalType
+                  data.goalType,
+                  { badVersion: data.badVersion, worstVersion: data.worstVersion }
                 )
               }
             />

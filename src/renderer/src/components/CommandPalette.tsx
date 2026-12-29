@@ -20,6 +20,7 @@ interface CommandPaletteProps {
   onCreateTask: (title: string) => Promise<void>
   onNewTask: () => void
   onOpenShortcuts: () => void
+  onOpenConditioning?: () => void
   onOpenHorizonGoal?: (target: HorizonNavigationTarget) => void
 }
 
@@ -59,6 +60,7 @@ export function CommandPalette({
   onCreateTask,
   onNewTask,
   onOpenShortcuts,
+  onOpenConditioning,
   onOpenHorizonGoal
 }: CommandPaletteProps): React.JSX.Element | null {
   const { isActive, isPaused } = useFocusSessionState()
@@ -129,6 +131,16 @@ export function CommandPalette({
         keywords: 'hotkeys help'
       }
     ]
+    if (onOpenConditioning) {
+      actions.push({
+        id: 'conditioning',
+        group: 'Actions',
+        label: 'Label conditioning',
+        icon: 'tag',
+        run: onOpenConditioning,
+        keywords: 'capped dissonance belief fear hesitation money acceptance introjection mindset'
+      })
+    }
     if (isActive) {
       actions.unshift({
         id: 'pause',
@@ -236,6 +248,7 @@ export function CommandPalette({
     onCreateTask,
     onNewTask,
     onOpenShortcuts,
+    onOpenConditioning,
     horizonGoals,
     onOpenHorizonGoal
   ])

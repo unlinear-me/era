@@ -11,6 +11,8 @@ export interface HorizonGoalCardProps {
   onToggleComplete: () => void
   onEdit: () => void
   onDelete: () => void
+  onBreakDown?: () => void
+  onLabelConditioning?: () => void
   onNavigateParent: (horizon: Horizon, periodKey: string) => void
 }
 
@@ -20,6 +22,8 @@ export function HorizonGoalCard({
   onToggleComplete,
   onEdit,
   onDelete,
+  onBreakDown,
+  onLabelConditioning,
   onNavigateParent
 }: HorizonGoalCardProps): React.JSX.Element {
   const [expanded, setExpanded] = useState(false)
@@ -77,6 +81,28 @@ export function HorizonGoalCard({
             </h3>
 
             <div className="flex shrink-0 items-center gap-1 opacity-0 transition-opacity group-hover:opacity-100 focus-within:opacity-100">
+              {onBreakDown && !isDone && (
+                <button
+                  type="button"
+                  onClick={onBreakDown}
+                  aria-label={`Break down ${goal.title}`}
+                  title="Break down to the next smaller step"
+                  className="cursor-pointer rounded-md px-2 py-1 text-[11.5px] font-medium text-muted-foreground hover:bg-secondary hover:text-foreground"
+                >
+                  Break down
+                </button>
+              )}
+              {onLabelConditioning && (
+                <button
+                  type="button"
+                  onClick={onLabelConditioning}
+                  aria-label={`Label conditioning for ${goal.title}`}
+                  title="Label conditioning or hesitation around this goal"
+                  className="cursor-pointer rounded-md p-1.5 text-muted-foreground hover:bg-secondary hover:text-foreground"
+                >
+                  <Icon name="tag" size={13} />
+                </button>
+              )}
               <button
                 type="button"
                 onClick={onEdit}

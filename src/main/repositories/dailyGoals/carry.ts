@@ -86,6 +86,8 @@ export function carryGoals(
         recallTopicId: orig.recallTopicId,
         recallTaskKind: orig.recallTaskKind,
         horizonGoalId: orig.horizonGoalId,
+        badVersion: orig.badVersion,
+        worstVersion: orig.worstVersion,
         goalType:
           orig.groupTag?.trim().toLowerCase() === 'learning' || orig.goalType === 'learning'
             ? 'learning'
@@ -164,6 +166,8 @@ export function reopenGoal(
     recallTopicId: source.recallTopicId,
     recallTaskKind: source.recallTaskKind,
     horizonGoalId: source.horizonGoalId,
+    badVersion: source.badVersion,
+    worstVersion: source.worstVersion,
     goalType: source.goalType
   }
   ctx.stmts.insertDailyGoal.run(goalParams(copy))

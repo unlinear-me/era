@@ -1,5 +1,5 @@
 import type Database from 'better-sqlite3'
-import { type Task, type GoalType } from '@shared/types/task'
+import { type Task, type GoalType, type TaskTier } from '@shared/types/task'
 import { type SettingsRepository } from './SettingsRepository'
 import { type LogsRepository } from './LogsRepository'
 import { type SyncApplyResult } from '../sync/syncUtils'
@@ -141,7 +141,10 @@ export class DailyGoalsRepository {
     recallTaskKind?: Task['recallTaskKind'],
     goalType?: GoalType,
     id?: string,
-    horizonGoalId?: string
+    horizonGoalId?: string,
+    badVersion?: string,
+    worstVersion?: string,
+    activeTier?: TaskTier
   ): Promise<Task> {
     return addGoal(
       this.mutationsCtx,
@@ -157,7 +160,10 @@ export class DailyGoalsRepository {
       recallTaskKind,
       goalType,
       id,
-      horizonGoalId
+      horizonGoalId,
+      badVersion,
+      worstVersion,
+      activeTier
     )
   }
 
