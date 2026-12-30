@@ -84,7 +84,7 @@
     "vitest": "^5.1.2"
   },
   "overrides": {
-    "minimatch": "^11.0.19",
+    "minimatch": "^11.0.31",
     "node-gyp": "^13.2.0"
   },
   "allowScripts": {
