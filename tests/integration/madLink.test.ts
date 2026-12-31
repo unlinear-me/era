@@ -87,6 +87,7 @@ describe('MAD link & paste (SPEC-003, SPEC-005, SPEC-006)', () => {
 
     const parsed = parseMadPaste(block, TODAY)
     expect(parsed.valid).toBe(true)
+    expect(parseMadPaste(`\uFEFF${block}`, TODAY).valid).toBe(true)
     const res1 = await svc.importPaste(block, TODAY)
     expect(res1.success).toBe(true)
     if (res1.success) expect(res1.conceptsAdded).toBe(1)

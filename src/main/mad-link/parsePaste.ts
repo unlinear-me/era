@@ -65,7 +65,8 @@ export function parseMadPaste(raw: string, today: string, overrideDay?: string):
     }
   }
 
-  const lines = raw.split(/\r?\n/)
+  const cleaned = raw.startsWith('\uFEFF') ? raw.slice(1) : raw
+  const lines = cleaned.split(/\r?\n/)
   if (lines.length > PASTE_MAX_LINES) {
     return {
       valid: false,
