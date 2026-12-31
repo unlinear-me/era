@@ -51,6 +51,7 @@ function App(): React.JSX.Element {
   const [isCustomizeShortcutsOpen, setIsCustomizeShortcutsOpen] = useState(false)
   const [isSearchOpen, setIsSearchOpen] = useState(false)
   const [isQuickCaptureOpen, setIsQuickCaptureOpen] = useState(false)
+  const [isConditioningOpen, setIsConditioningOpen] = useState(false)
   const [editRequest, setEditRequest] = useState<{ id: string } | null>(null)
   const [isOnboardingOpen, setIsOnboardingOpen] = useState(false)
   const [activeBreakNudge, setActiveBreakNudge] = useState<BreakNudgePayload | null>(null)
@@ -119,6 +120,7 @@ function App(): React.JSX.Element {
 
   const {
     handleAddGoal,
+    handleFocusOnly,
     handleUpdateGoal,
     handleUpdateGoals,
     handlePromoteGoal,
@@ -293,6 +295,7 @@ function App(): React.JSX.Element {
                 triggerAdd={tab === 'today' ? triggerAddGoal : 0}
                 onResetTriggerAdd={handleResetTriggerAdd}
                 onPromoteGoal={handlePromoteGoal}
+                onFocusOnly={handleFocusOnly}
                 onOpenPlanner={handleOpenPlanner}
                 onUpdateGoal={handleUpdateGoal}
                 onDeleteGoal={handleDeleteGoal}
@@ -341,6 +344,17 @@ function App(): React.JSX.Element {
                   <HorizonsTab
                     navigationTarget={horizonNavTarget}
                     onNavigationHandled={() => setHorizonNavTarget(null)}
+                    onOpenToday={handleNavigateToToday}
+                    onTodayTaskCreated={(title, startNow) => {
+                      void loadTodayData()
+                      toast.success(
+                        startNow
+                          ? `"${title}" added and moved to In Progress.`
+                          : `"${title}" added to Today.`,
+                        'Step grounded'
+                      )
+                      if (startNow) setTab('today')
+                    }}
                   />
                 </Suspense>
               </ErrorBoundary>
@@ -439,6 +453,8 @@ function App(): React.JSX.Element {
         isQuickCaptureOpen={isQuickCaptureOpen}
         setIsQuickCaptureOpen={setIsQuickCaptureOpen}
         onQuickCapture={handlers.handleQuickCapture}
+        isConditioningOpen={isConditioningOpen}
+        setIsConditioningOpen={setIsConditioningOpen}
       />
     </FocusSessionProvider>
   )

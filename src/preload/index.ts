@@ -205,6 +205,12 @@ export const api: EraAPI = {
     submitAnswer: (payload) => invoke(IpcChannels.SubmitStudyAnswer, payload),
     previewExport: (studyId) => invoke(IpcChannels.PreviewStudyExport, studyId),
     exportStudy: (studyId) => invoke(IpcChannels.ExportStudy, studyId)
+  },
+
+  conditioning: {
+    list: () => invoke(IpcChannels.ListConditioning),
+    add: (payload) => invoke(IpcChannels.AddConditioning, payload),
+    delete: (id) => invoke(IpcChannels.DeleteConditioning, id)
   }
 }
 

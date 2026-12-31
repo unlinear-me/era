@@ -60,6 +60,7 @@ import {
   type StudyQuizItem,
   type StudySummary
 } from './types/study'
+import { type AddConditioningEntryPayload, type ConditioningEntry } from './types/conditioning'
 
 export interface EraAPI {
   // --- Logs & Day Review ---
@@ -278,5 +279,12 @@ export interface EraAPI {
       keyPath?: string
       error?: string
     }>
+  }
+
+  // --- Conditioning Labels (Capped Antidote) ---
+  conditioning: {
+    list: () => Promise<ConditioningEntry[]>
+    add: (payload: AddConditioningEntryPayload) => Promise<ConditioningEntry>
+    delete: (id: string) => Promise<{ success: boolean }>
   }
 }

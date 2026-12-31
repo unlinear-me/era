@@ -94,14 +94,14 @@ export function createDailyGoalsStatements(db: Database.Database): DailyGoalsSta
         createdAt,
         completedAt, carriedFromDate, carriedToDate, carriedFromGoalId,
         note, groupTag, groupColor, sortOrder, restoredAt, reopenedAt, updatedAt, deletedAt,
-        recallTopicId, recallTaskKind, horizonGoalId, goalType
+        recallTopicId, recallTaskKind, horizonGoalId, badVersion, worstVersion, activeTier, goalType
       )
       VALUES (
         @id, @date, @effectiveDate, @title, @status, @deadline,
         @createdAt,
         @completedAt, @carriedFromDate, @carriedToDate, @carriedFromGoalId,
         @note, @groupTag, @groupColor, @sortOrder, @restoredAt, @reopenedAt, @updatedAt, @deletedAt,
-        @recallTopicId, @recallTaskKind, @horizonGoalId, @goalType
+        @recallTopicId, @recallTaskKind, @horizonGoalId, @badVersion, @worstVersion, @activeTier, @goalType
       )
     `),
     // References to rows this database does not have are stored as NULL instead of
@@ -112,14 +112,14 @@ export function createDailyGoalsStatements(db: Database.Database): DailyGoalsSta
         createdAt,
         completedAt, carriedFromDate, carriedToDate, carriedFromGoalId,
         note, groupTag, groupColor, sortOrder, restoredAt, reopenedAt, updatedAt, deletedAt,
-        recallTopicId, recallTaskKind, horizonGoalId, goalType
+        recallTopicId, recallTaskKind, horizonGoalId, badVersion, worstVersion, activeTier, goalType
       )
       VALUES (
         @id, @date, @effectiveDate, @title, @status, @deadline,
         @createdAt,
         @completedAt, @carriedFromDate, @carriedToDate, (SELECT id FROM daily_goals WHERE id = @carriedFromGoalId),
         @note, @groupTag, @groupColor, @sortOrder, @restoredAt, @reopenedAt, @updatedAt, @deletedAt,
-        @recallTopicId, @recallTaskKind, (SELECT id FROM horizon_goals WHERE id = @horizonGoalId), @goalType
+        @recallTopicId, @recallTaskKind, (SELECT id FROM horizon_goals WHERE id = @horizonGoalId), @badVersion, @worstVersion, @activeTier, @goalType
       )
       ON CONFLICT(id) DO UPDATE SET
         date = excluded.date,
@@ -142,6 +142,9 @@ export function createDailyGoalsStatements(db: Database.Database): DailyGoalsSta
         recallTopicId = excluded.recallTopicId,
         recallTaskKind = excluded.recallTaskKind,
         horizonGoalId = excluded.horizonGoalId,
+        badVersion = excluded.badVersion,
+        worstVersion = excluded.worstVersion,
+        activeTier = excluded.activeTier,
         goalType = excluded.goalType
     `),
     relinkCarriedGoal: db.prepare(`
@@ -171,6 +174,9 @@ export function createDailyGoalsStatements(db: Database.Database): DailyGoalsSta
         recallTopicId = @recallTopicId,
         recallTaskKind = @recallTaskKind,
         horizonGoalId = @horizonGoalId,
+        badVersion = @badVersion,
+        worstVersion = @worstVersion,
+        activeTier = @activeTier,
         goalType = @goalType
       WHERE id = @id
     `),
@@ -319,6 +325,9 @@ export function goalParams(goal: Task): Record<string, unknown> {
     recallTopicId: goal.recallTopicId ?? null,
     recallTaskKind: goal.recallTaskKind ?? null,
     horizonGoalId: goal.horizonGoalId ?? null,
+    badVersion: goal.badVersion ?? null,
+    worstVersion: goal.worstVersion ?? null,
+    activeTier: goal.activeTier ?? null,
     goalType:
       goal.groupTag?.trim().toLowerCase() === 'learning' || goal.goalType === 'learning'
         ? 'learning'

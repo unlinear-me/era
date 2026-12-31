@@ -1,4 +1,4 @@
-import { DEFAULT_SORT_ORDER, type GoalType, type Task } from '@shared/types/task'
+import { DEFAULT_SORT_ORDER, type GoalType, type Task, type TaskTier } from '@shared/types/task'
 import { localDateStr } from '@shared/date'
 
 /** The tasks in progress, top of the board first: the order every session start picks from. */
@@ -17,6 +17,9 @@ export interface TaskEditData {
   groupTag?: string
   groupColor?: string
   goalType?: GoalType
+  badVersion?: string
+  worstVersion?: string
+  activeTier?: TaskTier
 }
 
 export function isLearningTask(task: { groupTag?: string; goalType?: GoalType }): boolean {
@@ -32,7 +35,14 @@ export function assignGroup(goal: Task, groupTag?: string, groupColor?: string):
   return { ...goal, groupTag, groupColor: groupTag ? groupColor : undefined, goalType }
 }
 
-const CLEARABLE = ['note', 'deadline', 'groupTag', 'groupColor'] as const
+const CLEARABLE = [
+  'note',
+  'deadline',
+  'groupTag',
+  'groupColor',
+  'badVersion',
+  'worstVersion'
+] as const
 
 /** An update treats missing fields as unchanged, so fields without a value are sent as cleared. */
 export function toUpdatePayload(goal: Task): Task {
@@ -57,6 +67,10 @@ export function applyTaskEdit(goal: Task, data: TaskEditData): Task {
     deadline,
     groupTag: data.groupTag?.trim() ?? '',
     groupColor: data.groupTag ? data.groupColor || goal.groupColor : '',
-    goalType: isLearningTask(data) ? 'learning' : 'work'
+    goalType: isLearningTask(data) ? 'learning' : 'work',
+    badVersion: data.badVersion !== undefined ? data.badVersion.trim() : (goal.badVersion ?? ''),
+    worstVersion:
+      data.worstVersion !== undefined ? data.worstVersion.trim() : (goal.worstVersion ?? ''),
+    activeTier: data.activeTier ?? goal.activeTier
   }
 }

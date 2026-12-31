@@ -1,7 +1,8 @@
 import type React from 'react'
-import { memo } from 'react'
-import { type Task } from '@shared/types/task'
+import { memo, useState } from 'react'
+import { type Task, type TaskTier, getTaskTierTitle } from '@shared/types/task'
 import { Icon } from './ui/icon'
+import { TaskTierToggle } from './goals/TaskTierToggle'
 import { useFocusSessionActions, useFocusSessionState } from '../context/FocusSessionContext'
 import { useFocusSessionStore } from '../context/focusSessionStore'
 import { useElapsedSeconds } from '../hooks/useElapsedSeconds'
@@ -14,6 +15,8 @@ interface FocusHeroProps {
   /** Shown on the clock before a session starts. */
   sessionMinutes: number
   onStartGoal?: (goal: Task) => Promise<void>
+  onUpdateGoal?: (goal: Task) => Promise<void>
+  onFocusOnly?: (keepGoal: Task) => Promise<void>
   onOpenPlanner: () => void
 }
 
@@ -54,6 +57,8 @@ export const FocusHero = memo(function FocusHero({
   nextGoal,
   sessionMinutes,
   onStartGoal,
+  onUpdateGoal,
+  onFocusOnly,
   onOpenPlanner
 }: FocusHeroProps): React.JSX.Element {
   const { isActive, isPaused, isBreak, activeGoal } = useFocusSessionState()
@@ -62,6 +67,7 @@ export const FocusHero = memo(function FocusHero({
   const breakEpoch = useFocusSessionStore((s) => s.emptyInProgressStartEpoch)
   const { startFocus, togglePause, addMinutes, completeTask } = useFocusSessionActions()
   const breakElapsed = useElapsedSeconds(isActive ? 0 : breakEpoch)
+  const [showHoldPrompt, setShowHoldPrompt] = useState(false)
 
   const remaining = Math.max(0, secondsRemaining)
   const isFinished = isActive && isPaused && remaining === 0
@@ -81,7 +87,8 @@ export const FocusHero = memo(function FocusHero({
   else if (isActive) status = isPaused ? 'Paused' : 'Focusing'
   else if (onIdleBreak) status = 'On a break'
 
-  let title = nextGoal?.title ?? 'Nothing planned yet'
+  const tierGoal = isActive ? current : nextGoal
+  let title = nextGoal ? getTaskTierTitle(nextGoal) : 'Nothing planned yet'
   let detail: string | undefined = nextGoal
     ? 'Next on your list'
     : 'Add a task below, or plan your day first.'
@@ -89,10 +96,10 @@ export const FocusHero = memo(function FocusHero({
     title = 'Take a breather'
     detail = undefined
   } else if (isActive && activeGoals.length > 1) {
-    title = current?.title ?? 'Focus session'
-    detail = `${activeGoals.length} tasks in progress. Time counts toward this one.`
+    title = current ? getTaskTierTitle(current) : 'Focus session'
+    detail = `${activeGoals.length} tasks in progress — stick to one goal at a time.`
   } else if (isActive) {
-    title = current?.title ?? 'Focus session'
+    title = current ? getTaskTierTitle(current) : 'Focus session'
     detail = current?.note
   }
 
@@ -143,6 +150,65 @@ export const FocusHero = memo(function FocusHero({
               {detail}
             </p>
           )}
+          {!isBreak && tierGoal && (
+            <div className="mt-2.5 flex flex-wrap items-center gap-2">
+              <TaskTierToggle
+                task={tierGoal}
+                onStage={onStage}
+                size="sm"
+                onChangeTier={
+                  onUpdateGoal
+                    ? (tier: TaskTier) => void onUpdateGoal({ ...tierGoal, activeTier: tier })
+                    : undefined
+                }
+              />
+              {activeGoals.length > 1 && onFocusOnly && (current ?? activeGoals[0]) && (
+                <button
+                  type="button"
+                  onClick={() => void onFocusOnly(current ?? activeGoals[0])}
+                  className={cn(
+                    'cursor-pointer rounded-md px-2.5 py-1 text-[12px] font-medium transition-colors',
+                    onStage
+                      ? 'bg-white/15 text-white hover:bg-white/25'
+                      : 'bg-amber-500/15 text-amber-700 hover:bg-amber-500/25 dark:text-amber-300'
+                  )}
+                >
+                  Focus only on this
+                </button>
+              )}
+            </div>
+          )}
+
+          {showHoldPrompt && isFocusing && (
+            <div
+              role="note"
+              className="mt-3 max-w-md rounded-xl border border-white/20 bg-black/25 px-3.5 py-2.5 text-[12.5px] leading-relaxed text-white"
+            >
+              <p>
+                Nothing flashy happening? Don&apos;t chase dopamine — stay on this one task until it
+                moves forward.
+              </p>
+              <div className="mt-2 flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setShowHoldPrompt(false)}
+                  className="cursor-pointer rounded-md bg-white px-2.5 py-1 text-[12px] font-medium text-neutral-900 hover:bg-white/90"
+                >
+                  Stay on task
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowHoldPrompt(false)
+                    togglePause()
+                  }}
+                  className="cursor-pointer rounded-md bg-white/15 px-2.5 py-1 text-[12px] font-medium text-white hover:bg-white/25"
+                >
+                  Pause anyway
+                </button>
+              </div>
+            </div>
+          )}
 
           <div className="mt-auto flex flex-wrap items-center gap-2 pt-5">
             {isActive ? (
@@ -165,6 +231,16 @@ export const FocusHero = memo(function FocusHero({
                     title="Add 5 minutes"
                   >
                     +5 min
+                  </HeroButton>
+                )}
+                {isFocusing && (
+                  <HeroButton
+                    kind="soft"
+                    onStage
+                    onClick={() => setShowHoldPrompt((v) => !v)}
+                    title="Low dopamine or tempted to switch? Ground yourself on this single task."
+                  >
+                    Urge to switch?
                   </HeroButton>
                 )}
               </>

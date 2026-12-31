@@ -24,6 +24,7 @@ import { splitBreak } from '@shared/breaks'
 import { LogsIpcController } from './ipc/LogsIpcController'
 import { GoalsIpcController } from './ipc/GoalsIpcController'
 import { HorizonGoalsIpcController } from './ipc/HorizonGoalsIpcController'
+import { ConditioningIpcController } from './ipc/ConditioningIpcController'
 import { ReminderIpcController } from './ipc/ReminderIpcController'
 import { SystemIpcController } from './ipc/SystemIpcController'
 import { SessionIpcController } from './ipc/SessionIpcController'
@@ -352,6 +353,13 @@ if (!gotTheLock) {
     })
     horizonGoalsController.register()
 
+    const conditioningController = new ConditioningIpcController({
+      conditioningRepo: dataManager.conditioningRepo,
+      security,
+      isQuitting: () => isQuitting
+    })
+    conditioningController.register()
+
     const learningController = new LearningIpcController({
       dataManager,
       syncAfterWrite,
@@ -656,6 +664,7 @@ if (!gotTheLock) {
         logsController.destroy()
         goalsController.destroy()
         horizonGoalsController.destroy()
+        conditioningController.destroy()
         learningController.destroy()
         madLinkController.destroy()
         studyController.destroy()

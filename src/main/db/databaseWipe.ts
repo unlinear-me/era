@@ -27,6 +27,7 @@ export function wipeAllTables(db: Database.Database, pendingWipeAccountId: strin
       DELETE FROM studies;
       DELETE FROM group_colors;
       DELETE FROM purged_records;
+      DELETE FROM conditioning_entries;
       DELETE FROM sync_state WHERE key <> 'cloud_backup';
       DELETE FROM settings;
     `)

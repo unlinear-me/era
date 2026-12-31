@@ -1,5 +1,5 @@
 import { IpcChannels } from '@shared/types/ipc'
-import { isGroupColorId } from '@shared/types/task'
+import { isGroupColorId, isTaskTier } from '@shared/types/task'
 import {
   handleChannel,
   removeHandlers,
@@ -84,8 +84,21 @@ export class GoalsIpcController {
       ) {
         throw new Error('Invalid AddGoal payload')
       }
-      const { date, title, deadline, note, groupTag, groupColor, sortOrder, status, goalType } =
-        payload
+      const {
+        date,
+        title,
+        deadline,
+        note,
+        groupTag,
+        groupColor,
+        sortOrder,
+        status,
+        goalType,
+        horizonGoalId,
+        badVersion,
+        worstVersion,
+        activeTier
+      } = payload
       const goal = await goalsRepo.addGoal(
         date,
         title,
@@ -97,7 +110,12 @@ export class GoalsIpcController {
         status,
         undefined,
         undefined,
-        goalType
+        goalType,
+        undefined,
+        typeof horizonGoalId === 'string' ? horizonGoalId : undefined,
+        typeof badVersion === 'string' ? badVersion : undefined,
+        typeof worstVersion === 'string' ? worstVersion : undefined,
+        isTaskTier(activeTier) ? activeTier : undefined
       )
       await learningService.onGoalsSaved([goal])
       syncAfterWrite({ goalDates: [date] })

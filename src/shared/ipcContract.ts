@@ -91,6 +91,7 @@ import {
   type StudyQuizItem,
   type StudySummary
 } from './types/study'
+import { type AddConditioningEntryPayload, type ConditioningEntry } from './types/conditioning'
 
 export interface IpcInvokeContract<TArgs extends unknown[] = [], TReturn = void> {
   args: TArgs
@@ -296,6 +297,14 @@ export interface IpcInvokeMap {
     [studyId: string],
     { success: boolean; canceled?: boolean; answersPath?: string; keyPath?: string; error?: string }
   >
+
+  // Conditioning labels (Capped antidote)
+  [IpcChannels.ListConditioning]: IpcInvokeContract<[], ConditioningEntry[]>
+  [IpcChannels.AddConditioning]: IpcInvokeContract<
+    [payload: AddConditioningEntryPayload],
+    ConditioningEntry
+  >
+  [IpcChannels.DeleteConditioning]: IpcInvokeContract<[id: string], { success: boolean }>
 }
 
 /**

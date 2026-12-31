@@ -1,5 +1,5 @@
 import { useCallback } from 'react'
-import { type Task, DEFAULT_SORT_ORDER, type GoalType } from '@shared/types/task'
+import { type Task, DEFAULT_SORT_ORDER, type GoalType, type TaskTier } from '@shared/types/task'
 import { localDateStr } from '@shared/date'
 import { applyTaskEdit } from '@/lib/taskEdit'
 import { evaluateAmbiguity, needsAmbiguityCheck } from '@/lib/ambiguityClassifier'
@@ -32,6 +32,9 @@ export interface UseGoalsCrudHandlersResult {
       groupTag?: string
       groupColor?: string
       goalType?: GoalType
+      badVersion?: string
+      worstVersion?: string
+      activeTier?: TaskTier
     }
   ) => Promise<void>
   handleCarryToToday: (goal: Task) => Promise<void>
@@ -161,6 +164,9 @@ export function useGoalsCrudHandlers({
         groupTag?: string
         groupColor?: string
         goalType?: GoalType
+        badVersion?: string
+        worstVersion?: string
+        activeTier?: TaskTier
       }
     ): Promise<void> => {
       await onUpdateDailyGoal(applyTaskEdit(goal, data))

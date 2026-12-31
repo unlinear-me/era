@@ -196,6 +196,9 @@ export function initDatabaseSchema(db: Database.Database): void {
       recallTopicId TEXT,
       recallTaskKind TEXT CHECK(recallTaskKind IN ('recall', 'fix', 'lesson', 'mission')),
       horizonGoalId TEXT REFERENCES horizon_goals(id) ON DELETE SET NULL,
+      badVersion TEXT,
+      worstVersion TEXT,
+      activeTier TEXT CHECK(activeTier IN ('ideal', 'bad', 'worst') OR activeTier IS NULL),
       restoredAt TEXT,
       reopenedAt TEXT,
       updatedAt TEXT,
@@ -321,6 +324,19 @@ export function initDatabaseSchema(db: Database.Database): void {
 
     CREATE INDEX IF NOT EXISTS idx_purged_records_entity ON purged_records (entity);
     CREATE INDEX IF NOT EXISTS idx_purged_records_purgedAt ON purged_records (purgedAt);
+
+    CREATE TABLE IF NOT EXISTS conditioning_entries (
+      id TEXT PRIMARY KEY NOT NULL,
+      goalLabel TEXT NOT NULL,
+      thought TEXT NOT NULL,
+      bodySignal TEXT,
+      category TEXT NOT NULL CHECK(category IN ('money', 'status', 'belonging', 'identity', 'worthiness', 'other')),
+      nextStep TEXT,
+      horizonGoalId TEXT REFERENCES horizon_goals(id) ON DELETE SET NULL,
+      createdAt TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS idx_conditioning_entries_createdAt
+      ON conditioning_entries(createdAt DESC);
   `)
 
   db.pragma(`user_version = ${SCHEMA_VERSION}`)

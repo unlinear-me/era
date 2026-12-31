@@ -21,6 +21,11 @@ const BreakRecoveryModal = lazy(() =>
 const OnboardingModal = lazy(() =>
   import('./OnboardingModal').then((m) => ({ default: m.OnboardingModal }))
 )
+const ConditioningCheckModal = lazy(() =>
+  import('@/features/mindset/ConditioningCheckModal').then((m) => ({
+    default: m.ConditioningCheckModal
+  }))
+)
 
 export interface AppModalsProps {
   isMac: boolean
@@ -56,6 +61,8 @@ export interface AppModalsProps {
   isQuickCaptureOpen: boolean
   setIsQuickCaptureOpen: (open: boolean) => void
   onQuickCapture: (title: string) => Promise<void>
+  isConditioningOpen: boolean
+  setIsConditioningOpen: (open: boolean) => void
 }
 
 export function AppModals(props: AppModalsProps): React.JSX.Element {
@@ -71,6 +78,7 @@ export function AppModals(props: AppModalsProps): React.JSX.Element {
         onCreateTask={props.onCreateTask}
         onNewTask={props.onNewTask}
         onOpenHorizonGoal={props.onOpenHorizonGoal}
+        onOpenConditioning={() => props.setIsConditioningOpen(true)}
         onOpenShortcuts={() => props.setIsShortcutGuideOpen(true)}
       />
       <LazyModal isOpen={props.isShortcutGuideOpen}>
@@ -125,6 +133,12 @@ export function AppModals(props: AppModalsProps): React.JSX.Element {
         onClose={() => props.setIsQuickCaptureOpen(false)}
         onCapture={props.onQuickCapture}
       />
+      <LazyModal isOpen={props.isConditioningOpen}>
+        <ConditioningCheckModal
+          isOpen={props.isConditioningOpen}
+          onClose={() => props.setIsConditioningOpen(false)}
+        />
+      </LazyModal>
     </>
   )
 }

@@ -111,7 +111,8 @@ export interface GoalsPanelProps {
     groupTag?: string,
     groupColor?: string,
     status?: Task['status'],
-    goalType?: GoalType
+    goalType?: GoalType,
+    fallbacks?: { badVersion?: string; worstVersion?: string }
   ) => Promise<void>
   onUpdateDailyGoal: (goal: Task) => Promise<void>
   onUpdateDailyGoals?: (goals: Task[]) => Promise<void>

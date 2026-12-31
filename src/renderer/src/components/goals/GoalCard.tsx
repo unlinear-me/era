@@ -1,7 +1,8 @@
 import React from 'react'
-import { type Task } from '@shared/types/task'
+import { type Task, type TaskTier, getTaskTierTitle, hasTaskFallbacks } from '@shared/types/task'
 import { localDateStr } from '@shared/date'
 import { AddTaskCard } from '../AddTaskCard'
+import { TaskTierToggle } from './TaskTierToggle'
 import { cn, formatDeadlineBadge, formatOverdueBadge, isDeadlineOverdue } from '../../lib/utils'
 import { getGroupTheme, getPreferredGroupColor, getLearningStageTheme } from '../../lib/groupTheme'
 import { postponedLabel } from '../../lib/dayTruth'
@@ -115,7 +116,10 @@ const GoalCardInner: React.FC<GoalCardProps> = ({ goal, col }) => {
             goalType:
               goal.groupTag?.trim().toLowerCase() === 'learning' || goal.goalType === 'learning'
                 ? 'learning'
-                : 'work'
+                : 'work',
+            badVersion: goal.badVersion,
+            worstVersion: goal.worstVersion,
+            activeTier: goal.activeTier
           }}
           submitLabel="Save"
           onAdd={(data) => onSaveEdit(goal, data)}
@@ -289,9 +293,20 @@ const GoalCardInner: React.FC<GoalCardProps> = ({ goal, col }) => {
                 'line-clamp-2 group-hover:line-clamp-none transition-all'
               )}
             >
-              {goal.title}
+              {getTaskTierTitle(goal)}
             </div>
           </div>
+
+          {hasTaskFallbacks(goal) && (
+            <div className="mt-1.5">
+              <TaskTierToggle
+                task={goal}
+                onChangeTier={(tier: TaskTier) =>
+                  void ctx.onUpdateGoal({ ...goal, activeTier: tier })
+                }
+              />
+            </div>
+          )}
 
           {goal.note && (
             <div

@@ -9,23 +9,36 @@ import { HORIZON_EMPTY_COPY, type HorizonNavigationTarget } from '../types'
 import { HorizonSwitcher } from './HorizonSwitcher'
 import { PeriodNavigator } from './PeriodNavigator'
 import { RolloverBanner } from './RolloverBanner'
+import { type HorizonGoal } from '@shared/types/horizonGoal'
 import { HorizonGoalForm } from './HorizonGoalForm'
 import { HorizonGoalCard } from './HorizonGoalCard'
 import { HorizonTrashDrawer } from './HorizonTrashDrawer'
+import { GoalLadderPanel } from './GoalLadderPanel'
+import { BreakDownGoalModal } from './BreakDownGoalModal'
+import { ConditioningCheckModal } from '@/features/mindset/ConditioningCheckModal'
 
 export interface HorizonsTabProps {
   navigationTarget?: HorizonNavigationTarget | null
   onNavigationHandled?: () => void
+  onOpenToday?: () => void
+  onTodayTaskCreated?: (title: string, startNow: boolean) => void
 }
 
 export function HorizonsTab({
   navigationTarget,
-  onNavigationHandled
+  onNavigationHandled,
+  onOpenToday,
+  onTodayTaskCreated
 }: HorizonsTabProps): React.JSX.Element {
   const state = useHorizonGoals()
   const [showAddForm, setShowAddForm] = useState(false)
   const [editingId, setEditingId] = useState<string | null>(null)
   const [trashOpen, setTrashOpen] = useState(false)
+  const [breakDownGoal, setBreakDownGoal] = useState<HorizonGoal | null>(null)
+  const [conditioningTarget, setConditioningTarget] = useState<{
+    goalLabel: string
+    horizonGoalId?: string
+  } | null>(null)
 
   useEffect(() => {
     if (!navigationTarget) return
@@ -42,6 +55,17 @@ export function HorizonsTab({
         title="Horizons"
         action={
           <div className="flex items-center gap-2">
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              onClick={() => setConditioningTarget({ goalLabel: '' })}
+              className="gap-1.5"
+              title="Notice hesitation or introjected beliefs and label them as conditioning"
+            >
+              <Icon name="tag" size={14} />
+              Label conditioning
+            </Button>
             <Button
               type="button"
               variant="ghost"
@@ -66,6 +90,17 @@ export function HorizonsTab({
             </Button>
           </div>
         }
+      />
+
+      <GoalLadderPanel
+        activeHorizon={state.horizon}
+        allGoals={state.allGoals}
+        onSelectHorizon={(next) => {
+          state.selectHorizon(next)
+          setShowAddForm(false)
+          setEditingId(null)
+        }}
+        onOpenToday={onOpenToday}
       />
 
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -144,6 +179,10 @@ export function HorizonsTab({
                   setShowAddForm(false)
                 }}
                 onDelete={() => void state.softDeleteGoal(goal.id)}
+                onBreakDown={() => setBreakDownGoal(goal)}
+                onLabelConditioning={() =>
+                  setConditioningTarget({ goalLabel: goal.title, horizonGoalId: goal.id })
+                }
                 onNavigateParent={(h, pk) => state.navigateTo(h, pk)}
               />
             )
@@ -157,6 +196,24 @@ export function HorizonsTab({
         onClose={() => setTrashOpen(false)}
         onRestore={state.restoreGoal}
         onHardDelete={state.hardDeleteGoal}
+      />
+
+      <BreakDownGoalModal
+        goal={breakDownGoal}
+        onClose={() => setBreakDownGoal(null)}
+        onCreatedHorizonChild={(child) => {
+          state.navigateTo(child.horizon, child.periodKey)
+        }}
+        onCreatedTodayTask={(title, startNow) => {
+          onTodayTaskCreated?.(title, startNow)
+        }}
+      />
+
+      <ConditioningCheckModal
+        isOpen={Boolean(conditioningTarget)}
+        initialGoalLabel={conditioningTarget?.goalLabel}
+        horizonGoalId={conditioningTarget?.horizonGoalId}
+        onClose={() => setConditioningTarget(null)}
       />
     </PageShell>
   )
